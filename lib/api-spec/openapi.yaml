@@ -1,22 +1,30 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: FrostDesk API specification
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: guilds
+    description: Guild management
+  - name: panels
+    description: Ticket panels
+  - name: tickets
+    description: Ticket management
+  - name: transcripts
+    description: Transcript management
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +32,456 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/discord:
+    get:
+      operationId: discordOAuthRedirect
+      tags: [auth]
+      summary: Redirect to Discord OAuth2
+      responses:
+        "302":
+          description: Redirect to Discord
+
+  /auth/callback:
+    get:
+      operationId: discordOAuthCallback
+      tags: [auth]
+      summary: Discord OAuth2 callback
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect after login
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /guilds:
+    get:
+      operationId: getGuilds
+      tags: [guilds]
+      summary: Get guilds the user manages and bot is in
+      responses:
+        "200":
+          description: List of guilds
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Guild"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /guilds/{guildId}/settings:
+    get:
+      operationId: getGuildSettings
+      tags: [guilds]
+      summary: Get guild ticket settings
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Guild settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildSettings"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateGuildSettings
+      tags: [guilds]
+      summary: Update guild settings
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGuildSettings"
+      responses:
+        "200":
+          description: Updated guild settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildSettings"
+
+  /guilds/{guildId}/channels:
+    get:
+      operationId: getGuildChannels
+      tags: [guilds]
+      summary: Get guild text channels and categories
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Guild channels
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildChannels"
+
+  /guilds/{guildId}/roles:
+    get:
+      operationId: getGuildRoles
+      tags: [guilds]
+      summary: Get guild roles
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Guild roles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DiscordRole"
+
+  /guilds/{guildId}/panels:
+    get:
+      operationId: getGuildPanels
+      tags: [panels]
+      summary: Get all ticket panels for a guild
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of panels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TicketPanel"
+    post:
+      operationId: createPanel
+      tags: [panels]
+      summary: Create a ticket panel
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePanel"
+      responses:
+        "201":
+          description: Created panel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketPanel"
+
+  /guilds/{guildId}/panels/{panelId}:
+    get:
+      operationId: getPanel
+      tags: [panels]
+      summary: Get a specific ticket panel
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: panelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Panel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketPanel"
+    patch:
+      operationId: updatePanel
+      tags: [panels]
+      summary: Update a ticket panel
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: panelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePanel"
+      responses:
+        "200":
+          description: Updated panel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketPanel"
+    delete:
+      operationId: deletePanel
+      tags: [panels]
+      summary: Delete a ticket panel
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: panelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /guilds/{guildId}/panels/{panelId}/send:
+    post:
+      operationId: sendPanel
+      tags: [panels]
+      summary: Send panel embed to a Discord channel
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: panelId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendPanelRequest"
+      responses:
+        "200":
+          description: Panel sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /guilds/{guildId}/tickets:
+    get:
+      operationId: getGuildTickets
+      tags: [tickets]
+      summary: Get all tickets for a guild
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [open, closed, all]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tickets list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketListResponse"
+
+  /guilds/{guildId}/tickets/{ticketId}:
+    get:
+      operationId: getTicket
+      tags: [tickets]
+      summary: Get a specific ticket
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: ticketId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+
+  /guilds/{guildId}/transcripts:
+    get:
+      operationId: getGuildTranscripts
+      tags: [transcripts]
+      summary: Get all transcripts for a guild
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transcripts list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranscriptListResponse"
+
+  /guilds/{guildId}/transcripts/{transcriptId}:
+    get:
+      operationId: getTranscript
+      tags: [transcripts]
+      summary: Get a specific transcript
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: transcriptId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transcript HTML or JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transcript"
+
+  /guilds/{guildId}/stats:
+    get:
+      operationId: getGuildStats
+      tags: [guilds]
+      summary: Get guild ticket statistics
+      parameters:
+        - name: guildId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuildStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +492,434 @@ components:
       required:
         - status
 
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        discriminator:
+          type: string
+        avatar:
+          type: ["string", "null"]
+        avatarUrl:
+          type: string
+      required:
+        - id
+        - username
+        - discriminator
+        - avatarUrl
+
+    Guild:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        icon:
+          type: ["string", "null"]
+        iconUrl:
+          type: ["string", "null"]
+        memberCount:
+          type: ["integer", "null"]
+        botPresent:
+          type: boolean
+        isAdmin:
+          type: boolean
+      required:
+        - id
+        - name
+        - botPresent
+        - isAdmin
+
+    GuildSettings:
+      type: object
+      properties:
+        guildId:
+          type: string
+        logChannelId:
+          type: ["string", "null"]
+        transcriptChannelId:
+          type: ["string", "null"]
+        staffRoleIds:
+          type: array
+          items:
+            type: string
+        adminRoleIds:
+          type: array
+          items:
+            type: string
+        maxOpenTickets:
+          type: integer
+        allowUserClose:
+          type: boolean
+        ticketNameFormat:
+          type: string
+        welcomeMessage:
+          type: string
+      required:
+        - guildId
+        - staffRoleIds
+        - adminRoleIds
+        - maxOpenTickets
+        - allowUserClose
+        - ticketNameFormat
+        - welcomeMessage
+
+    UpdateGuildSettings:
+      type: object
+      properties:
+        logChannelId:
+          type: ["string", "null"]
+        transcriptChannelId:
+          type: ["string", "null"]
+        staffRoleIds:
+          type: array
+          items:
+            type: string
+        adminRoleIds:
+          type: array
+          items:
+            type: string
+        maxOpenTickets:
+          type: integer
+        allowUserClose:
+          type: boolean
+        ticketNameFormat:
+          type: string
+        welcomeMessage:
+          type: string
+
+    GuildChannels:
+      type: object
+      properties:
+        text:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordChannel"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscordChannel"
+      required:
+        - text
+        - categories
+
+    DiscordChannel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: integer
+        position:
+          type: integer
+      required:
+        - id
+        - name
+        - type
+        - position
+
+    DiscordRole:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        color:
+          type: integer
+        position:
+          type: integer
+      required:
+        - id
+        - name
+        - color
+        - position
+
+    TicketPanel:
+      type: object
+      properties:
+        id:
+          type: integer
+        guildId:
+          type: string
+        name:
+          type: string
+        embedTitle:
+          type: string
+        embedDescription:
+          type: string
+        embedColor:
+          type: string
+        embedImageUrl:
+          type: ["string", "null"]
+        embedThumbnailUrl:
+          type: ["string", "null"]
+        footerText:
+          type: ["string", "null"]
+        buttonText:
+          type: string
+        buttonStyle:
+          type: string
+          enum: [primary, secondary, success, danger]
+        categoryId:
+          type: ["string", "null"]
+        staffRoleIds:
+          type: array
+          items:
+            type: string
+        welcomeMessage:
+          type: ["string", "null"]
+        ticketCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - guildId
+        - name
+        - embedTitle
+        - embedDescription
+        - embedColor
+        - buttonText
+        - buttonStyle
+        - staffRoleIds
+        - ticketCount
+        - createdAt
+
+    CreatePanel:
+      type: object
+      properties:
+        name:
+          type: string
+        embedTitle:
+          type: string
+        embedDescription:
+          type: string
+        embedColor:
+          type: string
+        embedImageUrl:
+          type: ["string", "null"]
+        embedThumbnailUrl:
+          type: ["string", "null"]
+        footerText:
+          type: ["string", "null"]
+        buttonText:
+          type: string
+        buttonStyle:
+          type: string
+          enum: [primary, secondary, success, danger]
+        categoryId:
+          type: ["string", "null"]
+        staffRoleIds:
+          type: array
+          items:
+            type: string
+        welcomeMessage:
+          type: ["string", "null"]
+      required:
+        - name
+        - embedTitle
+        - embedDescription
+        - embedColor
+        - buttonText
+        - buttonStyle
+
+    UpdatePanel:
+      type: object
+      properties:
+        name:
+          type: string
+        embedTitle:
+          type: string
+        embedDescription:
+          type: string
+        embedColor:
+          type: string
+        embedImageUrl:
+          type: ["string", "null"]
+        embedThumbnailUrl:
+          type: ["string", "null"]
+        footerText:
+          type: ["string", "null"]
+        buttonText:
+          type: string
+        buttonStyle:
+          type: string
+          enum: [primary, secondary, success, danger]
+        categoryId:
+          type: ["string", "null"]
+        staffRoleIds:
+          type: array
+          items:
+            type: string
+        welcomeMessage:
+          type: ["string", "null"]
+
+    SendPanelRequest:
+      type: object
+      properties:
+        channelId:
+          type: string
+      required:
+        - channelId
+
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: integer
+        guildId:
+          type: string
+        channelId:
+          type: string
+        userId:
+          type: string
+        username:
+          type: string
+        panelId:
+          type: ["integer", "null"]
+        panelName:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [open, closed]
+        ticketNumber:
+          type: integer
+        claimedBy:
+          type: ["string", "null"]
+        claimedByUsername:
+          type: ["string", "null"]
+        closedBy:
+          type: ["string", "null"]
+        closedReason:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - id
+        - guildId
+        - channelId
+        - userId
+        - username
+        - status
+        - ticketNumber
+        - createdAt
+
+    TicketListResponse:
+      type: object
+      properties:
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/Ticket"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - tickets
+        - total
+        - page
+        - limit
+
+    Transcript:
+      type: object
+      properties:
+        id:
+          type: integer
+        guildId:
+          type: string
+        ticketId:
+          type: integer
+        ticketNumber:
+          type: integer
+        userId:
+          type: string
+        username:
+          type: string
+        panelName:
+          type: ["string", "null"]
+        messageCount:
+          type: integer
+        htmlContent:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - guildId
+        - ticketId
+        - ticketNumber
+        - userId
+        - username
+        - messageCount
+        - createdAt
+
+    TranscriptListResponse:
+      type: object
+      properties:
+        transcripts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transcript"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+      required:
+        - transcripts
+        - total
+        - page
+        - limit
+
+    GuildStats:
+      type: object
+      properties:
+        totalTickets:
+          type: integer
+        openTickets:
+          type: integer
+        closedTickets:
+          type: integer
+        totalTranscripts:
+          type: integer
+        totalPanels:
+          type: integer
+      required:
+        - totalTickets
+        - openTickets
+        - closedTickets
+        - totalTranscripts
+        - totalPanels

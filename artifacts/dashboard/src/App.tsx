@@ -4,23 +4,33 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 
-const queryClient = new QueryClient();
+import { Landing } from "@/pages/Landing";
+import { Servers } from "@/pages/Servers";
+import { ServerDashboard } from "@/pages/ServerDashboard";
+import { ServerPanels } from "@/pages/ServerPanels";
+import { ServerSettings } from "@/pages/ServerSettings";
+import { ServerTickets } from "@/pages/ServerTickets";
+import { ServerTranscripts } from "@/pages/ServerTranscripts";
 
-function Home() {
-  return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold text-gray-900">Replit Agent is building...</h1>
-        <p className="mt-2 text-sm text-gray-600">Your app will appear here once it's ready.</p>
-      </div>
-    </div>
-  );
-}
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: false,
+    }
+  }
+});
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={Landing} />
+      <Route path="/servers" component={Servers} />
+      <Route path="/servers/:guildId" component={ServerDashboard} />
+      <Route path="/servers/:guildId/panels" component={ServerPanels} />
+      <Route path="/servers/:guildId/settings" component={ServerSettings} />
+      <Route path="/servers/:guildId/tickets" component={ServerTickets} />
+      <Route path="/servers/:guildId/transcripts" component={ServerTranscripts} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -28,14 +38,16 @@ function Router() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-        </WouterRouter>
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <div className="dark text-foreground bg-background min-h-screen">
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </div>
   );
 }
 

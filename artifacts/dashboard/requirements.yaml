@@ -1,0 +1,19 @@
+packages:
+  "framer-motion": "For page transitions and micro-interactions"
+  "recharts": "For dashboard statistics charts"
+  "date-fns": "For human-readable date formatting"
+  "lucide-react": "For beautiful consistent icons"
+  "@hookform/resolvers": "For Zod validation with react-hook-form"
+  "react-hook-form": "For robust form state management"
+
+images:
+  - path: "artifacts/dashboard/public/images/hero-bg.png"
+    description: "Abstract dark premium background with deep navy and indigo glowing gradients, geometric tech style"
+    aspect_ratio: "16:9"
+  - path: "artifacts/dashboard/public/images/logo.png"
+    description: "Modern sleek snowflake icon in vivid indigo on a dark transparent background, professional SaaS logo"
+    aspect_ratio: "1:1"
+
+notes:
+  - The app uses Discord OAuth2 for authentication. The frontend relies on the `@workspace/api-client-react` hooks.
+  - The design is strictly dark mode, premium, with deep navy and indigo accents.
