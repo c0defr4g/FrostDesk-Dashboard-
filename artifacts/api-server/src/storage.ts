@@ -74,12 +74,18 @@ export class Storage {
   }
 
   async upsertUser(id: string, email?: string) {
-    const [user] = await db
-      .insert(usersTable)
-      .values({ id, email })
-      .onConflictDoUpdate({ target: usersTable.id, set: { email } })
-      .returning();
-    return user;
+    if (email) {
+      const [user] = await db
+        .insert(usersTable)
+        .values({ id, email })
+        .onConflictDoUpdate({ target: usersTable.id, set: { email } })
+        .returning();
+      return user;
+    } else {
+      // No email — just ensure the row exists, don't overwrite anything
+      await db.insert(usersTable).values({ id }).onConflictDoNothing();
+      return this.getUser(id);
+    }
   }
 
   async updateUserStripeInfo(userId: string, stripeInfo: { stripeCustomerId?: string; stripeSubscriptionId?: string }) {
