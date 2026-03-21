@@ -1,6 +1,16 @@
-import { pgTable, text, integer, serial, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, serial, timestamp, boolean, json } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+/** A single custom button on a ticket panel */
+export interface PanelButtonConfig {
+  id: string;           // uuid (client-generated)
+  label: string;        // Button text shown in Discord
+  style: "primary" | "secondary" | "success" | "danger";
+  emoji?: string;       // Optional emoji prefix
+  welcomeMessage: string;   // Message shown when this ticket opens
+  welcomeImageUrl?: string; // Image embedded in the welcome message
+}
 
 export const ticketPanelsTable = pgTable("ticket_panels", {
   id: serial("id").primaryKey(),
@@ -9,28 +19,27 @@ export const ticketPanelsTable = pgTable("ticket_panels", {
 
   /* ── Embed ── */
   embedTitle:        text("embed_title").notNull().default("Open a Ticket"),
-  embedDescription:  text("embed_description").notNull().default("Click the button below to open a support ticket."),
+  embedDescription:  text("embed_description").notNull().default("Click the button below to open a ticket."),
   embedColor:        text("embed_color").notNull().default("#5865F2"),
   embedImageUrl:     text("embed_image_url"),
   embedThumbnailUrl: text("embed_thumbnail_url"),
   footerText:        text("footer_text"),
 
-  /* ── Button / Category ── */
+  /**
+   * Custom button configurations — each entry becomes one Discord button.
+   * Replaces the old `enabledCategories` fixed-category approach.
+   * Up to 5 buttons (Discord action-row limit).
+   */
+  buttonConfigs: json("button_configs").$type<PanelButtonConfig[]>().default([]),
+
+  /* ── Kept for backward compat (legacy single-button panels) ── */
   buttonText:  text("button_text").notNull().default("Open Ticket"),
   buttonStyle: text("button_style").notNull().default("primary"),
-
-  /**
-   * Which category keys are shown as buttons on this panel.
-   * Subset of: support | buyrank | partnership | complaint
-   */
-  enabledCategories: text("enabled_categories").array().notNull().default(["support", "buyrank", "partnership", "complaint"]),
-
-  /** Legacy single-category override; null = use enabledCategories multi-button layout */
-  categoryId: text("category_id"),
+  enabledCategories: text("enabled_categories").array().notNull().default([]),
+  categoryId:  text("category_id"),
 
   /* ── Permissions ── */
   staffRoleIds:    text("staff_role_ids").array().notNull().default([]),
-  /** Whether the ticket opener can delete their own ticket via the in-ticket buttons */
   allowUserDelete: boolean("allow_user_delete").notNull().default(false),
 
   /* ── Misc ── */

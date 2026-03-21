@@ -16,14 +16,6 @@ import {
 const router = Router({ mergeParams: true });
 router.use(requireAuth);
 
-/* ─── Category definitions (mirrored from bot) ────────────────────────────── */
-const CAT_DEFS: Record<string, { label: string; style: ButtonStyle }> = {
-  support:     { label: "🎟️ Support Ticket", style: ButtonStyle.Success   },
-  buyrank:     { label: "💰 Buy Rank",         style: ButtonStyle.Primary   },
-  partnership: { label: "🤝 Partnership",       style: ButtonStyle.Secondary },
-  complaint:   { label: "⚠️ Complaint",        style: ButtonStyle.Danger    },
-};
-
 /* ─── GET all panels ────────────────────────────────────────────────────────  */
 router.get("/", async (req: Request, res: Response) => {
   const { guildId } = req.params;
@@ -146,31 +138,33 @@ router.post("/:panelId/send", async (req: Request, res: Response) => {
   if (panel.embedThumbnailUrl) embed.setThumbnail(panel.embedThumbnailUrl);
   if (panel.footerText)        embed.setFooter({ text: panel.footerText });
 
-  /* ── Build category buttons from enabledCategories ── */
-  const cats = (panel.enabledCategories ?? []).filter(k => CAT_DEFS[k]);
+  /* ── Build buttons from buttonConfigs ── */
+  const styleMap: Record<string, ButtonStyle> = {
+    primary: ButtonStyle.Primary,
+    secondary: ButtonStyle.Secondary,
+    success: ButtonStyle.Success,
+    danger: ButtonStyle.Danger,
+  };
+
+  type BtnCfg = { id?: string; label: string; style?: string; emoji?: string };
+  const configs = ((panel.buttonConfigs ?? []) as BtnCfg[]).slice(0, 5);
 
   let row: ActionRowBuilder<ButtonBuilder>;
 
-  if (cats.length === 0) {
+  if (configs.length === 0) {
     // Fallback: single generic button
-    const styleMap: Record<string, ButtonStyle> = {
-      primary: ButtonStyle.Primary,
-      secondary: ButtonStyle.Secondary,
-      success: ButtonStyle.Success,
-      danger: ButtonStyle.Danger,
-    };
     row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId(`open_ticket_${panel.id}`)
-        .setLabel(panel.buttonText)
+        .setLabel(panel.buttonText || "Open Ticket")
         .setStyle(styleMap[panel.buttonStyle] ?? ButtonStyle.Primary)
     );
   } else {
-    const buttons = cats.map(k =>
+    const buttons = configs.map((cfg, idx) =>
       new ButtonBuilder()
-        .setCustomId(`open_panel_${panel.id}_${k}`)
-        .setLabel(CAT_DEFS[k]!.label)
-        .setStyle(CAT_DEFS[k]!.style)
+        .setCustomId(`open_panel_${panel.id}_${idx}`)
+        .setLabel(`${cfg.emoji ? cfg.emoji + " " : ""}${cfg.label}`)
+        .setStyle(styleMap[cfg.style ?? "primary"] ?? ButtonStyle.Primary)
     );
     row = new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons);
   }

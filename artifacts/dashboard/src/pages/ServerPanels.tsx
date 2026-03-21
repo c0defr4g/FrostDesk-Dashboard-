@@ -10,79 +10,184 @@ import {
 import { useState, useCallback } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Send, LayoutTemplate, Pencil, Image, X } from "lucide-react";
+import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon } from "lucide-react";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-/* ── Category definitions ──────────────────────────────────────────────────── */
-const ALL_CATEGORIES = [
-  { key: "support",     label: "🎟️ Support Ticket" },
-  { key: "buyrank",     label: "💰 Buy Rank"         },
-  { key: "partnership", label: "🤝 Partnership"       },
-  { key: "complaint",   label: "⚠️ Complaint"        },
-] as const;
-type CategoryKey = typeof ALL_CATEGORIES[number]["key"];
+/* ── Button config type ─────────────────────────────────────────────────────  */
+interface PanelButton {
+  id: string;
+  label: string;
+  style: "primary" | "secondary" | "success" | "danger";
+  emoji: string;
+  welcomeMessage: string;
+  welcomeImageUrl: string;
+}
 
-/* ── Default form state ─────────────────────────────────────────────────────  */
+const BUTTON_STYLES: { key: PanelButton["style"]; label: string; discordColor: string; bgClass: string }[] = [
+  { key: "success",   label: "Green",  discordColor: "#57F287", bgClass: "bg-[#57F287]" },
+  { key: "primary",   label: "Blue",   discordColor: "#5865F2", bgClass: "bg-[#5865F2]" },
+  { key: "secondary", label: "Gray",   discordColor: "#4f545c", bgClass: "bg-[#4f545c]" },
+  { key: "danger",    label: "Red",    discordColor: "#ED4245", bgClass: "bg-[#ED4245]" },
+];
+
+const styleColor: Record<PanelButton["style"], string> = {
+  success:   "#57F287",
+  primary:   "#5865F2",
+  secondary: "#4f545c",
+  danger:    "#ED4245",
+};
+
+function newButton(): PanelButton {
+  return { id: crypto.randomUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "" };
+}
+
+/* ── Default form ───────────────────────────────────────────────────────────  */
 const defaultForm = () => ({
   name:              "",
   embedTitle:        "🎫 Support System",
-  embedDescription:  "Click a button below to open a ticket.",
+  embedDescription:  "Click a button below to open a ticket. Our staff will assist you shortly.",
   embedColor:        "#7c3aed",
   embedImageUrl:     "",
   embedThumbnailUrl: "",
   footerText:        "",
-  buttonText:        "Open Ticket",
-  buttonStyle:       "primary" as "primary" | "secondary" | "success" | "danger",
-  enabledCategories: ["support", "buyrank", "partnership", "complaint"] as string[],
   allowUserDelete:   false,
-  welcomeMessage:    "Welcome! A staff member will be with you shortly.",
+  buttons:           [newButton()] as PanelButton[],
 });
 
 /* ── Discord embed preview ──────────────────────────────────────────────────  */
 function EmbedPreview({
-  title, description, color, imageUrl, thumbnailUrl, footerText, categories,
+  title, description, color, imageUrl, thumbnailUrl, footerText, buttons,
 }: {
   title: string; description: string; color: string;
   imageUrl?: string; thumbnailUrl?: string; footerText?: string;
-  categories: string[];
+  buttons: PanelButton[];
 }) {
-  const catLabels = ALL_CATEGORIES.filter(c => categories.includes(c.key));
-  const btnColors: Record<string, string> = {
-    support: "#57F287", buyrank: "#5865F2", partnership: "#4f5660", complaint: "#ED4245",
-  };
-
   return (
     <div className="bg-[#2b2d31] rounded-lg overflow-hidden text-sm font-sans">
       <div className="flex gap-3 p-3.5">
-        <div className="w-1 rounded-full shrink-0 self-stretch" style={{ backgroundColor: color }} />
+        <div className="w-1 rounded-full shrink-0 self-stretch" style={{ backgroundColor: color || "#7c3aed" }} />
         <div className="min-w-0 flex-1">
           {thumbnailUrl && (
-            <img src={thumbnailUrl} alt="thumbnail" className="float-right w-12 h-12 rounded-lg object-cover ml-3 mb-1" onError={e => (e.currentTarget.style.display = "none")} />
+            <img src={thumbnailUrl} alt="thumbnail"
+              className="float-right w-12 h-12 rounded-lg object-cover ml-3 mb-1"
+              onError={e => (e.currentTarget.style.display = "none")} />
           )}
           <p className="font-semibold text-white truncate">{title || "Panel Title"}</p>
-          <p className="text-xs text-zinc-400 mt-1 leading-relaxed line-clamp-2">{description || "Panel description."}</p>
+          <p className="text-xs text-zinc-400 mt-1 leading-relaxed whitespace-pre-line line-clamp-3">
+            {description || "Panel description."}
+          </p>
           {imageUrl && (
-            <img src={imageUrl} alt="embed" className="mt-2 rounded-lg w-full max-h-24 object-cover" onError={e => (e.currentTarget.style.display = "none")} />
+            <img src={imageUrl} alt="embed"
+              className="mt-2 rounded-lg w-full max-h-24 object-cover"
+              onError={e => (e.currentTarget.style.display = "none")} />
           )}
-          {catLabels.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {catLabels.map(c => (
-                <span key={c.key} className="px-2 py-0.5 rounded text-[11px] font-medium text-white"
-                  style={{ backgroundColor: btnColors[c.key] ?? "#5865F2" }}>
-                  {c.label}
-                </span>
-              ))}
-            </div>
+          {footerText && (
+            <p className="mt-2 text-[10px] text-zinc-500 border-t border-zinc-600/40 pt-1">{footerText}</p>
           )}
-          {footerText && <p className="mt-2 text-[10px] text-zinc-500 border-t border-zinc-600/40 pt-1">{footerText}</p>}
         </div>
+      </div>
+      {buttons.filter(b => b.label.trim()).length > 0 && (
+        <div className="px-3.5 pb-3 flex flex-wrap gap-1.5">
+          {buttons.filter(b => b.label.trim()).map(btn => (
+            <span key={btn.id}
+              className="px-3 py-1 rounded text-[11px] font-semibold text-white"
+              style={{ backgroundColor: styleColor[btn.style] }}>
+              {btn.emoji ? `${btn.emoji} ` : ""}{btn.label}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Button editor card ─────────────────────────────────────────────────────  */
+function ButtonEditor({
+  btn, index, total,
+  onChange, onRemove,
+}: {
+  btn: PanelButton; index: number; total: number;
+  onChange: (updated: PanelButton) => void;
+  onRemove: () => void;
+}) {
+  const inputCls = "w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
+
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/[0.025] overflow-hidden">
+      {/* Card header */}
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-white/8 bg-white/[0.02]">
+        <GripVertical className="w-3.5 h-3.5 text-muted-foreground/40 shrink-0" />
+        <span className="text-xs font-semibold text-muted-foreground">Button {index + 1}</span>
+        <div className="ml-auto flex items-center gap-2">
+          {/* Style picker */}
+          <div className="flex gap-1">
+            {BUTTON_STYLES.map(s => (
+              <button key={s.key} type="button" title={s.label}
+                onClick={() => onChange({ ...btn, style: s.key })}
+                className={`w-5 h-5 rounded-full transition-all ${s.bgClass} ${btn.style === s.key ? "ring-2 ring-white ring-offset-1 ring-offset-card scale-110" : "opacity-60 hover:opacity-90"}`} />
+            ))}
+          </div>
+          {total > 1 && (
+            <button type="button" onClick={onRemove}
+              className="w-6 h-6 rounded-md flex items-center justify-center text-red-400/60 hover:text-red-400 hover:bg-red-500/10 transition-colors">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Fields */}
+      <div className="p-4 space-y-3">
+        <div className="flex gap-2">
+          <div className="w-20 shrink-0">
+            <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">Emoji</label>
+            <input value={btn.emoji} onChange={e => onChange({ ...btn, emoji: e.target.value })}
+              placeholder="🎟️" maxLength={2}
+              className="w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white text-center focus:outline-none focus:ring-2 focus:ring-primary/40 transition" />
+          </div>
+          <div className="flex-1">
+            <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">Button Label <span className="text-red-400">*</span></label>
+            <input required value={btn.label} onChange={e => onChange({ ...btn, label: e.target.value })}
+              placeholder="e.g. Support Ticket" className={inputCls} />
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">Welcome Message</label>
+          <textarea rows={2} value={btn.welcomeMessage}
+            onChange={e => onChange({ ...btn, welcomeMessage: e.target.value })}
+            placeholder="Welcome! Please describe your issue in detail. Staff will assist you shortly."
+            className="w-full px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none" />
+        </div>
+
+        <div>
+          <label className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground/70 mb-1">
+            <ImageIcon className="w-3 h-3" /> Welcome Image URL
+            <span className="font-normal text-muted-foreground/50 ml-1">(shown when ticket opens)</span>
+          </label>
+          <input value={btn.welcomeImageUrl} onChange={e => onChange({ ...btn, welcomeImageUrl: e.target.value })}
+            placeholder="https://example.com/image.png" className={inputCls} />
+        </div>
+
+        {/* Mini preview of how the welcome embed will look */}
+        {(btn.welcomeMessage || btn.welcomeImageUrl) && (
+          <div className="bg-[#2b2d31] rounded-lg p-2.5 text-xs">
+            <p className="text-zinc-300 font-semibold mb-0.5">{btn.emoji ? `${btn.emoji} ` : ""}{btn.label || "Ticket"} — #0001</p>
+            <p className="text-zinc-400 line-clamp-2 leading-relaxed">{btn.welcomeMessage || "—"}</p>
+            {btn.welcomeImageUrl && (
+              <img src={btn.welcomeImageUrl} alt="preview"
+                className="mt-1.5 rounded max-h-12 w-full object-cover"
+                onError={e => (e.currentTarget.style.display = "none")} />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-/* ── Shared form modal ──────────────────────────────────────────────────────  */
+/* ── Panel form modal ───────────────────────────────────────────────────────  */
 function PanelFormModal({
   title, form, setForm, onCancel, onSubmit, isPending, submitLabel,
 }: {
@@ -96,46 +201,49 @@ function PanelFormModal({
 }) {
   const inputCls = "w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
 
-  const toggleCat = (key: string) => {
-    setForm(f => ({
-      ...f,
-      enabledCategories: f.enabledCategories.includes(key)
-        ? f.enabledCategories.filter(k => k !== key)
-        : [...f.enabledCategories, key],
-    }));
-  };
+  const updateButton = (id: string, updated: PanelButton) =>
+    setForm(f => ({ ...f, buttons: f.buttons.map(b => b.id === id ? updated : b) }));
+
+  const removeButton = (id: string) =>
+    setForm(f => ({ ...f, buttons: f.buttons.filter(b => b.id !== id) }));
+
+  const addButton = () =>
+    setForm(f => ({ ...f, buttons: [...f.buttons, newButton()] }));
+
+  const hasEmptyLabel = form.buttons.some(b => !b.label.trim());
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onCancel} />
-      <div className="relative z-10 w-full max-w-xl bg-card border border-white/10 rounded-xl shadow-2xl max-h-[92vh] flex flex-col">
+      <div className="relative z-10 w-full max-w-xl bg-card border border-white/10 rounded-xl shadow-2xl max-h-[94vh] flex flex-col">
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/8 shrink-0">
           <div>
             <h2 className="font-semibold text-white text-sm">{title}</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Configure the embed that users will see.</p>
+            <p className="text-xs text-muted-foreground mt-0.5">Customize the embed and configure each ticket button.</p>
           </div>
-          <button onClick={onCancel} className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors text-muted-foreground">
+          <button onClick={onCancel}
+            className="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center hover:bg-white/10 transition-colors text-muted-foreground">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="flex-1 overflow-y-auto p-5 space-y-6">
+        <form onSubmit={onSubmit} className="flex-1 overflow-y-auto p-5 space-y-6 min-h-0">
 
           {/* Internal Name */}
           <div>
             <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Internal Name <span className="text-red-400">*</span></label>
             <input required value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-              placeholder="e.g. main-panel" className={inputCls} />
+              placeholder="e.g. main-support-panel" className={inputCls} />
           </div>
 
-          {/* ── Embed Content ── */}
+          {/* ── Embed ── */}
           <div>
             <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60 mb-3">Embed Content</p>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Title</label>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Embed Title</label>
                 <input value={form.embedTitle} onChange={e => setForm(f => ({ ...f, embedTitle: e.target.value }))}
                   placeholder="🎫 Support System" className={inputCls} />
               </div>
@@ -143,91 +251,91 @@ function PanelFormModal({
                 <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Description</label>
                 <textarea rows={2} value={form.embedDescription}
                   onChange={e => setForm(f => ({ ...f, embedDescription: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none" />
+                  className="w-full px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Embed Color</label>
+                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Accent Color</label>
                 <div className="flex gap-2">
-                  <input type="color" value={form.embedColor} onChange={e => setForm(f => ({ ...f, embedColor: e.target.value }))}
+                  <input type="color" value={form.embedColor}
+                    onChange={e => setForm(f => ({ ...f, embedColor: e.target.value }))}
                     className="w-10 h-9 p-1 rounded-lg bg-background border border-white/8 cursor-pointer" />
-                  <input value={form.embedColor} onChange={e => setForm(f => ({ ...f, embedColor: e.target.value }))}
+                  <input value={form.embedColor}
+                    onChange={e => setForm(f => ({ ...f, embedColor: e.target.value }))}
                     className="flex-1 h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-primary/40 transition" />
                 </div>
               </div>
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground mb-1.5">
-                  <Image className="w-3.5 h-3.5" /> Image URL
-                  <span className="text-muted-foreground/50 font-normal">(large image in embed body)</span>
+                  <ImageIcon className="w-3.5 h-3.5" /> Banner Image URL
                 </label>
-                <input value={form.embedImageUrl} onChange={e => setForm(f => ({ ...f, embedImageUrl: e.target.value }))}
+                <input value={form.embedImageUrl}
+                  onChange={e => setForm(f => ({ ...f, embedImageUrl: e.target.value }))}
                   placeholder="https://example.com/banner.png" className={inputCls} />
               </div>
               <div>
                 <label className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground mb-1.5">
-                  <Image className="w-3.5 h-3.5" /> Thumbnail URL
-                  <span className="text-muted-foreground/50 font-normal">(small image, top-right)</span>
+                  <ImageIcon className="w-3.5 h-3.5" /> Thumbnail URL
+                  <span className="font-normal text-muted-foreground/50">(top-right icon)</span>
                 </label>
-                <input value={form.embedThumbnailUrl} onChange={e => setForm(f => ({ ...f, embedThumbnailUrl: e.target.value }))}
+                <input value={form.embedThumbnailUrl}
+                  onChange={e => setForm(f => ({ ...f, embedThumbnailUrl: e.target.value }))}
                   placeholder="https://example.com/icon.png" className={inputCls} />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Footer Text</label>
-                <input value={form.footerText} onChange={e => setForm(f => ({ ...f, footerText: e.target.value }))}
+                <input value={form.footerText}
+                  onChange={e => setForm(f => ({ ...f, footerText: e.target.value }))}
                   placeholder="FrostPanel • Support System" className={inputCls} />
               </div>
             </div>
           </div>
 
-          {/* ── Category Buttons ── */}
+          {/* ── Buttons ── */}
           <div>
-            <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60 mb-1">Categories</p>
-            <p className="text-xs text-muted-foreground mb-3">Select which ticket categories appear as buttons on this panel.</p>
-            <div className="space-y-2">
-              {ALL_CATEGORIES.map(cat => {
-                const checked = form.enabledCategories.includes(cat.key);
-                return (
-                  <label key={cat.key} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-all ${
-                    checked ? "border-primary/40 bg-primary/8" : "border-white/8 bg-white/[0.02] hover:border-white/15"
-                  }`}>
-                    <input type="checkbox" className="hidden" checked={checked} onChange={() => toggleCat(cat.key)} />
-                    <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all shrink-0 ${
-                      checked ? "bg-primary border-primary" : "border-white/20"
-                    }`}>
-                      {checked && <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 10 10"><path d="M1.5 5l2.5 2.5 4.5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-                    </div>
-                    <span className="text-sm text-white">{cat.label}</span>
-                    {checked && <span className="ml-auto text-[10px] text-primary font-medium">enabled</span>}
-                  </label>
-                );
-              })}
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60">Ticket Buttons</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Each button opens its own ticket with a custom message and image.</p>
+              </div>
+              <span className="text-xs text-muted-foreground">{form.buttons.length}/5</span>
             </div>
-            {form.enabledCategories.length === 0 && (
-              <p className="text-xs text-amber-400/80 mt-2">Select at least one category.</p>
+            <div className="space-y-3">
+              {form.buttons.map((btn, idx) => (
+                <ButtonEditor
+                  key={btn.id}
+                  btn={btn}
+                  index={idx}
+                  total={form.buttons.length}
+                  onChange={updated => updateButton(btn.id, updated)}
+                  onRemove={() => removeButton(btn.id)}
+                />
+              ))}
+            </div>
+            {form.buttons.length < 5 && (
+              <button type="button" onClick={addButton}
+                className="mt-3 w-full py-2.5 rounded-xl border border-dashed border-white/15 text-sm text-muted-foreground hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-all flex items-center justify-center gap-2">
+                <Plus className="w-3.5 h-3.5" /> Add Button
+              </button>
+            )}
+            {hasEmptyLabel && (
+              <p className="text-xs text-amber-400/80 mt-2">Every button needs a label.</p>
             )}
           </div>
 
-          {/* ── Ticket Settings ── */}
+          {/* ── Settings ── */}
           <div>
-            <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60 mb-3">Ticket Settings</p>
-            <div className="space-y-3">
-              <label className="flex items-center justify-between gap-4 px-3 py-3 rounded-lg border border-white/8 bg-white/[0.02] cursor-pointer hover:border-white/15 transition-colors">
-                <div>
-                  <p className="text-sm text-white font-medium">Allow users to delete tickets</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">Ticket openers can permanently delete their own ticket.</p>
-                </div>
-                <div className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${form.allowUserDelete ? "bg-primary" : "bg-white/10"}`}
-                  onClick={() => setForm(f => ({ ...f, allowUserDelete: !f.allowUserDelete }))}>
-                  <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${form.allowUserDelete ? "translate-x-4" : "translate-x-0.5"}`} />
-                </div>
-              </label>
+            <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60 mb-3">Settings</p>
+            <label className="flex items-center justify-between gap-4 px-3 py-3 rounded-lg border border-white/8 bg-white/[0.02] cursor-pointer hover:border-white/15 transition-colors">
               <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Welcome Message</label>
-                <textarea rows={2} value={form.welcomeMessage}
-                  onChange={e => setForm(f => ({ ...f, welcomeMessage: e.target.value }))}
-                  placeholder="Welcome! A staff member will be with you shortly."
-                  className="w-full px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none" />
+                <p className="text-sm text-white font-medium">Allow users to delete tickets</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Ticket openers can permanently delete their own ticket.</p>
               </div>
-            </div>
+              <div
+                className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${form.allowUserDelete ? "bg-primary" : "bg-white/10"}`}
+                onClick={() => setForm(f => ({ ...f, allowUserDelete: !f.allowUserDelete }))}>
+                <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${form.allowUserDelete ? "translate-x-4" : "translate-x-0.5"}`} />
+              </div>
+            </label>
           </div>
 
           {/* ── Live Preview ── */}
@@ -240,21 +348,21 @@ function PanelFormModal({
               imageUrl={form.embedImageUrl}
               thumbnailUrl={form.embedThumbnailUrl}
               footerText={form.footerText}
-              categories={form.enabledCategories}
+              buttons={form.buttons}
             />
           </div>
 
         </form>
 
-        {/* Footer actions */}
+        {/* Footer */}
         <div className="flex gap-3 px-5 py-4 border-t border-white/8 shrink-0">
           <button type="button" onClick={onCancel}
             className="flex-1 py-2.5 rounded-lg border border-white/10 text-white text-sm hover:bg-white/5 transition-colors">
             Cancel
           </button>
-          <button type="submit" form="panel-form" disabled={isPending || form.enabledCategories.length === 0}
-            className="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors disabled:opacity-60"
-            onClick={onSubmit as any}>
+          <button type="button" disabled={isPending || hasEmptyLabel || form.buttons.length === 0}
+            onClick={onSubmit as any}
+            className="flex-1 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors disabled:opacity-60">
             {isPending ? "Saving…" : submitLabel}
           </button>
         </div>
@@ -267,16 +375,16 @@ function PanelFormModal({
    Main Page
 ══════════════════════════════════════════════════════════════════════════════ */
 export function ServerPanels() {
-  const { guildId } = useParams();
-  const queryClient = useQueryClient();
-  const { toast }   = useToast();
+  const { guildId }   = useParams();
+  const queryClient   = useQueryClient();
+  const { toast }     = useToast();
 
-  const [showCreate, setShowCreate]           = useState(false);
-  const [editPanel, setEditPanel]             = useState<any | null>(null);
-  const [sendModalPanel, setSendModalPanel]   = useState<any | null>(null);
-  const [sendChannelId, setSendChannelId]     = useState("");
-  const [isSending, setIsSending]             = useState(false);
-  const [isSavingEdit, setIsSavingEdit]       = useState(false);
+  const [showCreate, setShowCreate]         = useState(false);
+  const [editPanel, setEditPanel]           = useState<any | null>(null);
+  const [sendModalPanel, setSendModalPanel] = useState<any | null>(null);
+  const [sendChannelId, setSendChannelId]   = useState("");
+  const [isSending, setIsSending]           = useState(false);
+  const [isSavingEdit, setIsSavingEdit]     = useState(false);
 
   const [createForm, setCreateForm] = useState(defaultForm);
   const [editForm,   setEditForm]   = useState(defaultForm);
@@ -288,31 +396,60 @@ export function ServerPanels() {
 
   if (!guildId) return null;
 
+  /* ── helpers to convert between form buttons and DB buttonConfigs ── */
+  const formBtnsToConfigs = (buttons: PanelButton[]) =>
+    buttons.map(b => ({
+      id:              b.id,
+      label:           b.label,
+      style:           b.style,
+      emoji:           b.emoji  || undefined,
+      welcomeMessage:  b.welcomeMessage  || undefined,
+      welcomeImageUrl: b.welcomeImageUrl || undefined,
+    }));
+
+  const configsToFormBtns = (configs: any[]): PanelButton[] =>
+    configs.map(c => ({
+      id:              c.id ?? crypto.randomUUID(),
+      label:           c.label ?? "",
+      style:           c.style ?? "primary",
+      emoji:           c.emoji ?? "",
+      welcomeMessage:  c.welcomeMessage ?? "",
+      welcomeImageUrl: c.welcomeImageUrl ?? "",
+    }));
+
   /* ── Create ── */
   const onCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     createPanel.mutate({
       guildId,
       data: {
-        ...createForm,
+        name:              createForm.name,
+        embedTitle:        createForm.embedTitle,
+        embedDescription:  createForm.embedDescription,
+        embedColor:        createForm.embedColor,
         embedImageUrl:     createForm.embedImageUrl     || null,
         embedThumbnailUrl: createForm.embedThumbnailUrl || null,
         footerText:        createForm.footerText        || null,
-        welcomeMessage:    createForm.welcomeMessage    || null,
+        allowUserDelete:   createForm.allowUserDelete,
+        buttonConfigs:     formBtnsToConfigs(createForm.buttons) as any,
       } as any,
     }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetGuildPanelsQueryKey(guildId) });
         setShowCreate(false);
         setCreateForm(defaultForm);
-        toast({ title: "Panel created", description: "Ticket panel has been saved." });
+        toast({ title: "Panel created", description: "Ticket panel saved." });
       },
       onError: () => toast({ title: "Error", description: "Failed to create panel.", variant: "destructive" }),
     });
   };
 
-  /* ── Edit open ── */
+  /* ── Open edit ── */
   const openEdit = (panel: any) => {
+    const configs = Array.isArray(panel.buttonConfigs) && panel.buttonConfigs.length > 0
+      ? configsToFormBtns(panel.buttonConfigs)
+      : [newButton()];
+
     setEditForm({
       name:              panel.name              ?? "",
       embedTitle:        panel.embedTitle        ?? "",
@@ -321,16 +458,13 @@ export function ServerPanels() {
       embedImageUrl:     panel.embedImageUrl     ?? "",
       embedThumbnailUrl: panel.embedThumbnailUrl ?? "",
       footerText:        panel.footerText        ?? "",
-      buttonText:        panel.buttonText        ?? "Open Ticket",
-      buttonStyle:       panel.buttonStyle       ?? "primary",
-      enabledCategories: panel.enabledCategories ?? ["support", "buyrank", "partnership", "complaint"],
       allowUserDelete:   panel.allowUserDelete   ?? false,
-      welcomeMessage:    panel.welcomeMessage    ?? "",
+      buttons:           configs,
     });
     setEditPanel(panel);
   };
 
-  /* ── Edit save ── */
+  /* ── Save edit ── */
   const onEditSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSavingEdit(true);
@@ -340,17 +474,21 @@ export function ServerPanels() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          ...editForm,
+          name:              editForm.name,
+          embedTitle:        editForm.embedTitle,
+          embedDescription:  editForm.embedDescription,
+          embedColor:        editForm.embedColor,
           embedImageUrl:     editForm.embedImageUrl     || null,
           embedThumbnailUrl: editForm.embedThumbnailUrl || null,
           footerText:        editForm.footerText        || null,
-          welcomeMessage:    editForm.welcomeMessage    || null,
+          allowUserDelete:   editForm.allowUserDelete,
+          buttonConfigs:     formBtnsToConfigs(editForm.buttons),
         }),
       });
-      if (!res.ok) throw new Error("Failed to update");
+      if (!res.ok) throw new Error();
       queryClient.invalidateQueries({ queryKey: getGetGuildPanelsQueryKey(guildId) });
       setEditPanel(null);
-      toast({ title: "Panel updated", description: "Changes have been saved." });
+      toast({ title: "Panel updated", description: "Changes saved." });
     } catch {
       toast({ title: "Error", description: "Failed to update panel.", variant: "destructive" });
     } finally {
@@ -360,7 +498,7 @@ export function ServerPanels() {
 
   /* ── Delete ── */
   const handleDelete = (panelId: number) => {
-    if (!confirm("Delete this panel?")) return;
+    if (!confirm("Delete this panel? This cannot be undone.")) return;
     deletePanel.mutate({ guildId, panelId }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getGetGuildPanelsQueryKey(guildId) });
@@ -380,8 +518,8 @@ export function ServerPanels() {
         credentials: "include",
         body: JSON.stringify({ channelId: sendChannelId }),
       });
-      if (!res.ok) throw new Error("Failed to send");
-      toast({ title: "Panel sent!", description: "The embed was posted to the channel." });
+      if (!res.ok) throw new Error();
+      toast({ title: "Panel sent!", description: "Embed posted to the channel." });
       setSendModalPanel(null);
     } catch {
       toast({ title: "Error", description: "Could not send panel. Check bot permissions.", variant: "destructive" });
@@ -394,14 +532,18 @@ export function ServerPanels() {
 
   /* ── Panel card ── */
   const PanelCard = ({ panel }: { panel: any }) => {
-    const cats = (panel.enabledCategories ?? []) as string[];
+    const configs: any[] = Array.isArray(panel.buttonConfigs) ? panel.buttonConfigs : [];
+    const previewBtns: PanelButton[] = configs.map((c: any) => ({
+      id: c.id ?? c.label, label: c.label ?? "", style: c.style ?? "primary",
+      emoji: c.emoji ?? "", welcomeMessage: c.welcomeMessage ?? "", welcomeImageUrl: c.welcomeImageUrl ?? "",
+    }));
+
     return (
       <div className="rounded-xl border border-white/8 bg-card p-5 flex flex-col gap-4">
-        {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="font-semibold text-white truncate">{panel.name}</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">{panel.ticketCount} ticket{panel.ticketCount !== 1 ? "s" : ""} opened</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{configs.length} button{configs.length !== 1 ? "s" : ""} · {panel.ticketCount ?? 0} ticket{panel.ticketCount !== 1 ? "s" : ""}</p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button onClick={() => openEdit(panel)}
@@ -419,52 +561,54 @@ export function ServerPanels() {
           </div>
         </div>
 
-        {/* Discord embed preview */}
         <EmbedPreview
           title={panel.embedTitle}
           description={panel.embedDescription}
           color={panel.embedColor}
-          imageUrl={panel.embedImageUrl}
-          thumbnailUrl={panel.embedThumbnailUrl}
-          footerText={panel.footerText}
-          categories={cats}
+          imageUrl={panel.embedImageUrl ?? undefined}
+          thumbnailUrl={panel.embedThumbnailUrl ?? undefined}
+          footerText={panel.footerText ?? undefined}
+          buttons={previewBtns}
         />
 
-        {/* Flags */}
-        <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.04]">
-          {panel.embedImageUrl     && <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">Image</span>}
-          {panel.embedThumbnailUrl && <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">Thumbnail</span>}
-          {panel.allowUserDelete   && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">User Delete</span>}
-          {cats.length < 4         && <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-muted-foreground border border-white/8">{cats.length} categories</span>}
-        </div>
+        {(panel.embedImageUrl || panel.embedThumbnailUrl || panel.allowUserDelete) && (
+          <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/[0.04]">
+            {panel.embedImageUrl     && <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">Banner</span>}
+            {panel.embedThumbnailUrl && <span className="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">Thumbnail</span>}
+            {panel.allowUserDelete   && <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-500/10 text-red-400 border border-red-500/20">User Delete</span>}
+          </div>
+        )}
       </div>
     );
   };
 
   return (
     <ServerLayout guildId={guildId}>
-      {/* Page header */}
+      {/* Header */}
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white mb-1">Ticket Panels</h1>
-          <p className="text-muted-foreground text-sm">Create, configure, and send embed panels with ticket category buttons.</p>
+          <p className="text-muted-foreground text-sm">Build fully custom ticket panels with per-button messages and images. Send them to any channel.</p>
         </div>
         <button onClick={() => { setCreateForm(defaultForm); setShowCreate(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors shadow shadow-primary/20">
+          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors shadow shadow-primary/20 whitespace-nowrap">
           <Plus className="w-4 h-4" /> New Panel
         </button>
       </div>
 
-      {/* Built-in /panel info banner */}
-      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 mb-6 flex gap-3 items-start">
-        <LayoutTemplate className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-        <div>
-          <p className="text-sm font-semibold text-white mb-1">Built-in /panel Command</p>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Your bot includes a built-in <code className="text-primary">/panel</code> (admin-only) that sends a green embed with all 4 category buttons. 
-            Use the panels below to create fully custom embeds with specific categories, images, and per-panel settings.
-          </p>
-        </div>
+      {/* How it works */}
+      <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4 mb-6 grid grid-cols-3 gap-4 text-center">
+        {[
+          { icon: "🎨", label: "Design", desc: "Set the embed, add up to 5 buttons — each with its own name, color, message and image." },
+          { icon: "📤", label: "Send", desc: "Choose a Discord channel and post the panel embed with a single click." },
+          { icon: "🎫", label: "Open Tickets", desc: "Users click a button to instantly open a ticket of that type." },
+        ].map(s => (
+          <div key={s.label}>
+            <div className="text-2xl mb-1">{s.icon}</div>
+            <p className="text-xs font-semibold text-white mb-1">{s.label}</p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">{s.desc}</p>
+          </div>
+        ))}
       </div>
 
       {/* Panel grid */}
@@ -473,15 +617,15 @@ export function ServerPanels() {
           {[1,2,3].map(i => <div key={i} className="h-52 rounded-xl bg-white/5 animate-pulse" />)}
         </div>
       ) : (panels?.length ?? 0) === 0 ? (
-        <div className="rounded-xl border border-white/8 bg-card py-16 text-center">
+        <div className="rounded-xl border border-dashed border-white/12 py-16 text-center">
           <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center mx-auto mb-4">
             <LayoutTemplate className="w-6 h-6 text-muted-foreground" />
           </div>
-          <h3 className="font-semibold text-white mb-1">No custom panels yet</h3>
-          <p className="text-sm text-muted-foreground mb-5 max-w-xs mx-auto">Create a custom ticket embed panel with specific categories and images.</p>
+          <h3 className="font-semibold text-white mb-1">No panels yet</h3>
+          <p className="text-sm text-muted-foreground mb-5 max-w-xs mx-auto">Create your first ticket panel and send it to a Discord channel.</p>
           <button onClick={() => { setCreateForm(defaultForm); setShowCreate(true); }}
-            className="px-4 py-2 rounded-lg border border-white/10 text-white text-sm hover:bg-white/5 transition-colors">
-            Create Panel
+            className="px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors">
+            Create First Panel
           </button>
         </div>
       ) : (
@@ -490,10 +634,10 @@ export function ServerPanels() {
         </div>
       )}
 
-      {/* ── Create Modal ── */}
+      {/* ── Create modal ── */}
       {showCreate && (
         <PanelFormModal
-          title="Create Custom Panel"
+          title="Create Ticket Panel"
           form={createForm}
           setForm={setCreateForm}
           onCancel={() => setShowCreate(false)}
@@ -503,7 +647,7 @@ export function ServerPanels() {
         />
       )}
 
-      {/* ── Edit Modal ── */}
+      {/* ── Edit modal ── */}
       {editPanel && (
         <PanelFormModal
           title={`Edit — ${editPanel.name}`}
@@ -516,20 +660,26 @@ export function ServerPanels() {
         />
       )}
 
-      {/* ── Send Modal ── */}
+      {/* ── Send modal ── */}
       {sendModalPanel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={() => setSendModalPanel(null)} />
           <div className="relative z-10 w-full max-w-sm bg-card border border-white/10 rounded-xl shadow-2xl p-5">
-            <h2 className="font-semibold text-white mb-1">Send Panel</h2>
-            <p className="text-xs text-muted-foreground mb-4">Choose a channel to send "{sendModalPanel.name}" to.</p>
-            <select value={sendChannelId} onChange={e => setSendChannelId(e.target.value)}
-              className="w-full h-10 px-3 rounded-lg bg-background border border-white/8 text-sm text-white mb-4 focus:outline-none focus:ring-2 focus:ring-primary/40">
-              <option value="">— Select a channel —</option>
-              {textChannels.map((c: any) => (
-                <option key={c.id} value={c.id}>#{c.name}</option>
-              ))}
-            </select>
+            <h2 className="font-semibold text-white mb-1">Send to Channel</h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              Post <span className="text-white font-medium">"{sendModalPanel.name}"</span> embed to a Discord channel.
+            </p>
+            {textChannels.length === 0 ? (
+              <p className="text-xs text-muted-foreground mb-4">No channels found. Make sure the bot is in this server.</p>
+            ) : (
+              <select value={sendChannelId} onChange={e => setSendChannelId(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg bg-background border border-white/8 text-sm text-white mb-4 focus:outline-none focus:ring-2 focus:ring-primary/40">
+                <option value="">— Select a channel —</option>
+                {textChannels.map((c: any) => (
+                  <option key={c.id} value={c.id}>#{c.name}</option>
+                ))}
+              </select>
+            )}
             <div className="flex gap-3">
               <button onClick={() => setSendModalPanel(null)}
                 className="flex-1 py-2.5 rounded-lg border border-white/10 text-white text-sm hover:bg-white/5 transition-colors">

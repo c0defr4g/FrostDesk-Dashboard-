@@ -85,11 +85,6 @@ const commands = [
       sub.setName("transcript").setDescription("Generate a transcript for this ticket")
     ),
 
-  // Admin-only /panel command — sends the support panel with 4 category buttons
-  new SlashCommandBuilder()
-    .setName("panel")
-    .setDescription("Send the FrostDesk support panel with ticket buttons")
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
 ];
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -281,56 +276,90 @@ async function openCategoryTicket(
   return { ticket: ticket!, channel };
 }
 
-// ─── /panel command ────────────────────────────────────────────────────────
-async function handlePanelCommand(interaction: ChatInputCommandInteraction) {
-  const panelEmbed = new EmbedBuilder()
-    .setTitle("🎫 Support System")
-    .setDescription("Click a button below to open a ticket.\nOur staff team will assist you as soon as possible.")
-    .setColor(0x57f287)
-    .setFooter({ text: "FrostDesk • Support System" })
-    .setTimestamp();
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder()
-      .setCustomId("open_cat_support")
-      .setLabel("🎟️ Support Ticket")
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId("open_cat_buyrank")
-      .setLabel("💰 Buy Rank")
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId("open_cat_partnership")
-      .setLabel("🤝 Partnership")
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId("open_cat_complaint")
-      .setLabel("⚠️ Complaint")
-      .setStyle(ButtonStyle.Danger),
-  );
-
-  await interaction.reply({ embeds: [panelEmbed], components: [row] });
+// ─── Custom button ticket (from dashboard-built panels) ───────────────────
+interface CustomBtnCfg {
+  label: string;
+  welcomeMessage?: string | null;
+  welcomeImageUrl?: string | null;
 }
 
-// ─── Category button handler ───────────────────────────────────────────────
-async function handleCategoryButton(interaction: ButtonInteraction, categoryKey: CategoryKey) {
-  await interaction.deferReply({ ephemeral: true });
+async function openCustomTicket(
+  guild: Guild,
+  userId: string,
+  username: string,
+  cfg: CustomBtnCfg,
+  panelId: number,
+) {
+  const settings = await getGuildSettings(guild.id);
+  const maxOpen  = settings?.maxOpenTickets ?? 1;
 
-  const guild = interaction.guild!;
-  const result = await openCategoryTicket(
-    guild,
-    interaction.user.id,
-    interaction.user.username,
-    categoryKey
-  );
+  const [openCount] = await db
+    .select({ count: count() })
+    .from(ticketsTable)
+    .where(and(eq(ticketsTable.guildId, guild.id), eq(ticketsTable.userId, userId), eq(ticketsTable.status, "open")));
 
-  if ("error" in result) {
-    return interaction.editReply({ content: `❌ ${result.error}` });
+  if ((openCount?.count ?? 0) >= maxOpen) {
+    return { error: `You already have ${maxOpen} open ticket(s). Please close them before opening a new one.` };
   }
 
-  await interaction.editReply({
-    content: `✅ Your ticket has been created: <#${result.channel.id}>`,
+  const [maxTicket] = await db
+    .select({ count: count() })
+    .from(ticketsTable)
+    .where(eq(ticketsTable.guildId, guild.id));
+  const ticketNumber = (maxTicket?.count ?? 0) + 1;
+
+  // Derive channel name from button label: lowercase + hyphens
+  const safeName = cfg.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const channelName = `${safeName || "ticket"}-${String(ticketNumber).padStart(4, "0")}`;
+
+  const staffRoleIds = [...(settings?.staffRoleIds ?? []), ...(settings?.adminRoleIds ?? [])];
+  const channel = await guild.channels.create({
+    name: channelName,
+    type: ChannelType.GuildText,
+    topic: `Ticket #${ticketNumber} | ${cfg.label} | ${username}`,
+    permissionOverwrites: [
+      { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: userId,   allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+      ...staffRoleIds.map(r => ({ id: r, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })),
+    ],
   });
+
+  const [ticket] = await db
+    .insert(ticketsTable)
+    .values({ guildId: guild.id, channelId: channel.id, userId, username, panelId, panelName: cfg.label, status: "open", ticketNumber })
+    .returning();
+
+  const welcomeEmbed = new EmbedBuilder()
+    .setTitle(`${cfg.label} — Ticket #${ticketNumber}`)
+    .setDescription(cfg.welcomeMessage ?? "Welcome! A staff member will be with you shortly.\nPlease describe your issue in detail.")
+    .setColor(0x7c3aed)
+    .addFields(
+      { name: "Category", value: cfg.label, inline: true },
+      { name: "User",     value: `<@${userId}>`, inline: true },
+      { name: "Ticket #", value: `#${ticketNumber}`, inline: true },
+    )
+    .setTimestamp();
+
+  if (cfg.welcomeImageUrl) welcomeEmbed.setImage(cfg.welcomeImageUrl);
+
+  const mentionParts = [`<@${userId}>`, ...staffRoleIds.map(r => `<@&${r}>`)].join(" ");
+  await (channel as TextChannel).send({ content: mentionParts, embeds: [welcomeEmbed], components: [ticketActionRow(ticket!.id)] });
+
+  await db.update(ticketPanelsTable).set({ ticketCount: ticketNumber }).where(eq(ticketPanelsTable.id, panelId));
+
+  await sendLog(guild,
+    new EmbedBuilder()
+      .setTitle("🎫 Ticket Opened")
+      .setColor(0x7c3aed)
+      .addFields(
+        { name: "Ticket",   value: `#${ticketNumber} — <#${channel.id}>`, inline: true },
+        { name: "Category", value: cfg.label, inline: true },
+        { name: "User",     value: `<@${userId}> (${username})`, inline: true },
+      )
+      .setTimestamp()
+  );
+
+  return { ticket: ticket!, channel };
 }
 
 // ─── Ticket action buttons (close / reopen / claim / unclaim) ─────────────
@@ -766,8 +795,6 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
     if (interaction.isChatInputCommand()) {
       if (interaction.commandName === "ticket") {
         await handleTicketCommand(interaction);
-      } else if (interaction.commandName === "panel") {
-        await handlePanelCommand(interaction);
       }
       return;
     }
@@ -776,12 +803,6 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
 
     const id = interaction.customId;
 
-    // Category open buttons from /panel
-    if (id === "open_cat_support")     return handleCategoryButton(interaction, "support");
-    if (id === "open_cat_buyrank")     return handleCategoryButton(interaction, "buyrank");
-    if (id === "open_cat_partnership") return handleCategoryButton(interaction, "partnership");
-    if (id === "open_cat_complaint")   return handleCategoryButton(interaction, "complaint");
-
     // Ticket action buttons (tc_<action>_<ticketId>)
     const tcMatch = id.match(/^tc_(\w+)_(\d+)$/);
     if (tcMatch) {
@@ -789,43 +810,47 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
       return handleTicketActionButton(interaction, action!, parseInt(rawId!));
     }
 
-    // Multi-category panel buttons: open_panel_<panelId>_<categoryKey>
-    const panelCatMatch = id.match(/^open_panel_(\d+)_(\w+)$/);
-    if (panelCatMatch) {
+    // Custom panel buttons: open_panel_<panelId>_<buttonIndex>
+    const panelBtnMatch = id.match(/^open_panel_(\d+)_(\d+)$/);
+    if (panelBtnMatch) {
       await interaction.deferReply({ ephemeral: true });
-      const categoryKey = panelCatMatch[2]! as CategoryKey;
-      if (!CATEGORIES[categoryKey]) {
-        return interaction.editReply({ content: "❌ Invalid category." });
-      }
-      const result = await openCategoryTicket(
-        interaction.guild!,
-        interaction.user.id,
-        interaction.user.username,
-        categoryKey
-      );
-      if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
-      return interaction.editReply({ content: `✅ Ticket created: <#${result.channel.id}>` });
-    }
+      const panelId  = parseInt(panelBtnMatch[1]!);
+      const btnIndex = parseInt(panelBtnMatch[2]!);
 
-    // Legacy single-button panels: open_ticket_<panelId>
-    const legacyMatch = id.match(/^open_ticket_(\d+)$/);
-    if (legacyMatch) {
-      await interaction.deferReply({ ephemeral: true });
-      const panelId = parseInt(legacyMatch[1]!);
       const [panel] = await db
         .select()
         .from(ticketPanelsTable)
         .where(and(eq(ticketPanelsTable.id, panelId), eq(ticketPanelsTable.guildId, interaction.guild!.id)))
         .limit(1);
-      if (!panel) return interaction.editReply({ content: "Panel not found." });
 
-      const catKey = ((panel.enabledCategories ?? [])[0] ?? "support") as CategoryKey;
-      const result = await openCategoryTicket(
-        interaction.guild!,
-        interaction.user.id,
-        interaction.user.username,
-        CATEGORIES[catKey] ? catKey : "support"
-      );
+      if (!panel) return interaction.editReply({ content: "❌ Panel not found." });
+
+      const configs = (panel.buttonConfigs ?? []) as CustomBtnCfg[];
+      const cfg = configs[btnIndex];
+      if (!cfg) return interaction.editReply({ content: "❌ Button configuration not found." });
+
+      const result = await openCustomTicket(interaction.guild!, interaction.user.id, interaction.user.username, cfg, panelId);
+      if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
+      return interaction.editReply({ content: `✅ Your **${cfg.label}** ticket has been created: <#${result.channel.id}>` });
+    }
+
+    // Legacy category-key panel buttons: open_panel_<panelId>_<categoryKey>  (backward compat)
+    const legacyCatMatch = id.match(/^open_panel_(\d+)_([a-z]+)$/);
+    if (legacyCatMatch) {
+      await interaction.deferReply({ ephemeral: true });
+      const panelId = parseInt(legacyCatMatch[1]!);
+      const catKey  = legacyCatMatch[2]! as CategoryKey;
+      if (!CATEGORIES[catKey]) return interaction.editReply({ content: "❌ Unknown category." });
+      const result = await openCategoryTicket(interaction.guild!, interaction.user.id, interaction.user.username, catKey);
+      if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
+      return interaction.editReply({ content: `✅ Ticket created: <#${result.channel.id}>` });
+    }
+
+    // Legacy open_ticket_<panelId> (very old panels)
+    const legacyOldMatch = id.match(/^open_ticket_(\d+)$/);
+    if (legacyOldMatch) {
+      await interaction.deferReply({ ephemeral: true });
+      const result = await openCategoryTicket(interaction.guild!, interaction.user.id, interaction.user.username, "support");
       if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
       return interaction.editReply({ content: `✅ Ticket created: <#${result.channel.id}>` });
     }
