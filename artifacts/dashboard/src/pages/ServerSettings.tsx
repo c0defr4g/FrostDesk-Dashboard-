@@ -5,7 +5,27 @@ import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Settings2, Hash, ScrollText, Shield } from "lucide-react";
+import { Settings2, Hash, ScrollText, Shield, Sliders } from "lucide-react";
+
+const BTN_KEYS = ["close", "confirm", "cancel", "reopen", "delete", "claim", "unclaim"] as const;
+type BtnKey = typeof BTN_KEYS[number];
+const BTN_LABELS: Record<BtnKey, { label: string; desc: string; defaultEmoji: string }> = {
+  close:   { label: "Close",         desc: "Close ticket button on welcome embed",         defaultEmoji: "🔒" },
+  confirm: { label: "Confirm Close",  desc: "Confirm button on close confirmation",          defaultEmoji: "✅" },
+  cancel:  { label: "Cancel Close",   desc: "Cancel button on close confirmation",           defaultEmoji: "❌" },
+  reopen:  { label: "Reopen",         desc: "Reopen ticket button after closing",            defaultEmoji: "🔓" },
+  delete:  { label: "Delete",         desc: "Delete ticket channel permanently",             defaultEmoji: "🗑️" },
+  claim:   { label: "Claim",          desc: "Claim a ticket (requires claim toggle on panel)", defaultEmoji: "👤" },
+  unclaim: { label: "Unclaim",        desc: "Release a claimed ticket",                     defaultEmoji: "↩" },
+};
+type StyleKey = "primary" | "success" | "danger" | "secondary";
+const STYLE_OPTIONS: { value: StyleKey; label: string; cls: string }[] = [
+  { value: "primary",   label: "Primary (Blurple)", cls: "text-[#5865f2]" },
+  { value: "success",   label: "Success (Green)",   cls: "text-[#57f287]" },
+  { value: "danger",    label: "Danger (Red)",       cls: "text-[#ed4245]" },
+  { value: "secondary", label: "Secondary (Grey)",   cls: "text-white/50" },
+];
+type ButtonStylesForm = Record<BtnKey, { emoji: string; style: StyleKey }>;
 
 function SectionCard({ icon: Icon, title, description, children }: {
   icon: any; title: string; description: string; children: React.ReactNode;
@@ -64,6 +84,9 @@ export function ServerSettings() {
   const { data: channels }            = useGetGuildChannels(guildId || "", { query: { enabled: !!guildId } });
   const updateSettings = useUpdateGuildSettings();
 
+  const defaultButtonStyles = (): ButtonStylesForm =>
+    Object.fromEntries(BTN_KEYS.map(k => [k, { emoji: BTN_LABELS[k].defaultEmoji, style: "secondary" as StyleKey }])) as ButtonStylesForm;
+
   const [form, setForm] = useState({
     logChannelId:        null as string | null,
     transcriptChannelId: null as string | null,
@@ -73,10 +96,14 @@ export function ServerSettings() {
     welcomeMessage:      "",
     staffRoleIds:        [] as string[],
     adminRoleIds:        [] as string[],
+    buttonStyles:        defaultButtonStyles(),
   });
 
   useEffect(() => {
     if (settings) {
+      const saved = (settings as any).buttonStyles as ButtonStylesForm | null;
+      const merged = defaultButtonStyles();
+      if (saved) BTN_KEYS.forEach(k => { if (saved[k]) merged[k] = { emoji: saved[k].emoji ?? merged[k].emoji, style: (saved[k].style as StyleKey) ?? merged[k].style }; });
       setForm({
         logChannelId:        settings.logChannelId        ?? null,
         transcriptChannelId: settings.transcriptChannelId ?? null,
@@ -86,6 +113,7 @@ export function ServerSettings() {
         welcomeMessage:      settings.welcomeMessage ?? "",
         staffRoleIds:        settings.staffRoleIds   ?? [],
         adminRoleIds:        settings.adminRoleIds   ?? [],
+        buttonStyles:        merged,
       });
     }
   }, [settings]);
@@ -209,6 +237,48 @@ export function ServerSettings() {
             </p>
           </div>
         </SectionCard>
+
+        {/* E — Button Styles */}
+        <div className="lg:col-span-2">
+          <SectionCard icon={Sliders} title="Button Styles" description="Customize the emoji and color of every bot action button.">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+              {BTN_KEYS.map(key => {
+                const { label, desc, defaultEmoji } = BTN_LABELS[key];
+                const val = form.buttonStyles[key];
+                const styleOpt = STYLE_OPTIONS.find(s => s.value === val.style) ?? STYLE_OPTIONS[3]!;
+                return (
+                  <div key={key} className="rounded-lg border border-white/8 bg-white/[0.02] p-3 space-y-2.5">
+                    <div>
+                      <p className="text-sm text-white font-medium">{label}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">{desc}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={val.emoji}
+                        onChange={e => setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], emoji: e.target.value } } }))}
+                        placeholder={defaultEmoji}
+                        className="w-14 h-8 px-2 text-center rounded-md bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                      />
+                      <select
+                        value={val.style}
+                        onChange={e => setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], style: e.target.value as StyleKey } } }))}
+                        className={`flex-1 h-8 px-2 rounded-md bg-background border border-white/8 text-xs focus:outline-none focus:ring-2 focus:ring-primary/40 transition ${styleOpt.cls}`}
+                      >
+                        {STYLE_OPTIONS.map(o => (
+                          <option key={o.value} value={o.value} className="text-white bg-[#0d0d14]">{o.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="text-xs px-2.5 py-1 rounded-md bg-white/5 text-white/60 inline-flex items-center gap-1.5">
+                      <span>{val.emoji || defaultEmoji}</span>
+                      <span className={styleOpt.cls}>{label}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </SectionCard>
+        </div>
       </div>
 
       {/* Bottom save bar */}

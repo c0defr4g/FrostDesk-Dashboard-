@@ -44,6 +44,7 @@ export const ticketPanelsTable = pgTable("ticket_panels", {
   /* ── Permissions ── */
   staffRoleIds:    text("staff_role_ids").array().notNull().default([]),
   allowUserDelete: boolean("allow_user_delete").notNull().default(false),
+  claimEnabled:    boolean("claim_enabled").notNull().default(false),
 
   /* ── Misc ── */
   welcomeMessage: text("welcome_message"),

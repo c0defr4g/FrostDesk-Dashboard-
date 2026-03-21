@@ -75,6 +75,7 @@ router.get("/:guildId/settings", async (req: Request, res: Response) => {
     allowUserClose: settings.allowUserClose,
     ticketNameFormat: settings.ticketNameFormat,
     welcomeMessage: settings.welcomeMessage,
+    buttonStyles: settings.buttonStyles ?? null,
   });
 });
 
@@ -97,7 +98,8 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
   if (body.maxOpenTickets !== undefined) updateData.maxOpenTickets = body.maxOpenTickets;
   if (body.allowUserClose !== undefined) updateData.allowUserClose = body.allowUserClose;
   if (body.ticketNameFormat !== undefined) updateData.ticketNameFormat = body.ticketNameFormat;
-  if (body.welcomeMessage !== undefined) updateData.welcomeMessage = body.welcomeMessage;
+  if (body.welcomeMessage   !== undefined) updateData.welcomeMessage  = body.welcomeMessage;
+  if (body.buttonStyles     !== undefined) updateData.buttonStyles    = body.buttonStyles;
 
   let result;
   if (existing) {
@@ -126,6 +128,7 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
     allowUserClose: result.allowUserClose,
     ticketNameFormat: result.ticketNameFormat,
     welcomeMessage: result.welcomeMessage,
+    buttonStyles:   result.buttonStyles ?? null,
   });
 });
 

@@ -1,6 +1,17 @@
-import { pgTable, text, integer, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, json } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+
+export interface ButtonStyleCfg { emoji?: string; style?: string }
+export interface ButtonStylesMap {
+  close?:   ButtonStyleCfg;
+  confirm?: ButtonStyleCfg;
+  cancel?:  ButtonStyleCfg;
+  reopen?:  ButtonStyleCfg;
+  delete?:  ButtonStyleCfg;
+  claim?:   ButtonStyleCfg;
+  unclaim?: ButtonStyleCfg;
+}
 
 export const guildSettingsTable = pgTable("guild_settings", {
   guildId: text("guild_id").primaryKey(),
@@ -13,6 +24,7 @@ export const guildSettingsTable = pgTable("guild_settings", {
   ticketNameFormat: text("ticket_name_format").notNull().default("ticket-{number}"),
   welcomeMessage: text("welcome_message").notNull().default("Welcome to your ticket! Support staff will be with you shortly."),
   closedCategoryId: text("closed_category_id"),
+  buttonStyles: json("button_styles").$type<ButtonStylesMap>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

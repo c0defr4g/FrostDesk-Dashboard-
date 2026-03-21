@@ -64,6 +64,7 @@ const defaultForm = () => ({
   embedThumbnailUrl: "",
   footerText:        "",
   allowUserDelete:   false,
+  claimEnabled:      false,
   buttons:           [newButton()] as PanelButton[],
 });
 
@@ -463,6 +464,17 @@ function PanelFormModal({
                 <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${form.allowUserDelete ? "translate-x-4" : "translate-x-0.5"}`} />
               </div>
             </label>
+            <label className="flex items-center justify-between gap-4 px-3 py-3 rounded-lg border border-white/8 bg-white/[0.02] cursor-pointer hover:border-white/15 transition-colors">
+              <div>
+                <p className="text-sm text-white font-medium">Enable ticket claiming</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Shows a Claim button so staff can assign themselves to a ticket.</p>
+              </div>
+              <div
+                className={`relative w-9 h-5 rounded-full transition-colors shrink-0 ${form.claimEnabled ? "bg-primary" : "bg-white/10"}`}
+                onClick={() => setForm(f => ({ ...f, claimEnabled: !f.claimEnabled }))}>
+                <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform ${form.claimEnabled ? "translate-x-4" : "translate-x-0.5"}`} />
+              </div>
+            </label>
           </div>
 
           {/* ── Live Preview ── */}
@@ -732,6 +744,7 @@ export function ServerPanels() {
         embedThumbnailUrl: createForm.embedThumbnailUrl || null,
         footerText:        createForm.footerText        || null,
         allowUserDelete:   createForm.allowUserDelete,
+        claimEnabled:      createForm.claimEnabled,
         buttonConfigs:     formBtnsToConfigs(createForm.buttons) as any,
       } as any,
     }, {
@@ -760,6 +773,7 @@ export function ServerPanels() {
       embedThumbnailUrl: panel.embedThumbnailUrl ?? "",
       footerText:        panel.footerText        ?? "",
       allowUserDelete:   panel.allowUserDelete   ?? false,
+      claimEnabled:      (panel as any).claimEnabled ?? false,
       buttons:           configs,
     });
     setEditPanel(panel);
@@ -783,6 +797,7 @@ export function ServerPanels() {
           embedThumbnailUrl: editForm.embedThumbnailUrl || null,
           footerText:        editForm.footerText        || null,
           allowUserDelete:   editForm.allowUserDelete,
+          claimEnabled:      editForm.claimEnabled,
           buttonConfigs:     formBtnsToConfigs(editForm.buttons),
         }),
       });

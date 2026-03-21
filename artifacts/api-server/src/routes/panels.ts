@@ -49,6 +49,7 @@ router.post("/", async (req: Request, res: Response) => {
       categoryId:         body.categoryId         ?? null,
       staffRoleIds:       body.staffRoleIds        ?? [],
       allowUserDelete:    body.allowUserDelete     ?? false,
+      claimEnabled:       body.claimEnabled        ?? false,
       welcomeMessage:     body.welcomeMessage      ?? null,
     })
     .returning();
@@ -88,6 +89,7 @@ router.patch("/:panelId", async (req: Request, res: Response) => {
   if (body.categoryId        !== undefined) upd.categoryId        = body.categoryId;
   if (body.staffRoleIds      !== undefined) upd.staffRoleIds      = body.staffRoleIds;
   if (body.allowUserDelete   !== undefined) upd.allowUserDelete   = body.allowUserDelete;
+  if (body.claimEnabled      !== undefined) upd.claimEnabled      = body.claimEnabled;
   if (body.welcomeMessage    !== undefined) upd.welcomeMessage    = body.welcomeMessage;
 
   const [updated] = await db
