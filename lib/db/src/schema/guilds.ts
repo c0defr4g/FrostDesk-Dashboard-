@@ -2,6 +2,14 @@ import { pgTable, text, integer, boolean, timestamp, json } from "drizzle-orm/pg
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+export const usersTable = pgTable("users", {
+  id:                   text("id").primaryKey(),
+  email:                text("email"),
+  stripeCustomerId:     text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  createdAt:            timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export interface ButtonStyleCfg { emoji?: string; style?: string; label?: string; message?: string; embedColor?: string; }
 export interface ButtonStylesMap {
   close?:   ButtonStyleCfg;

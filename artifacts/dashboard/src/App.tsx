@@ -12,6 +12,7 @@ import { ServerTickets }   from "@/pages/ServerTickets";
 import { ServerTranscripts } from "@/pages/ServerTranscripts";
 import { TicketDetails }   from "@/pages/TicketDetails";
 import { Account }         from "@/pages/Account";
+import Subscription         from "@/pages/Subscription";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +34,7 @@ function Router() {
       <Route path="/servers/:guildId/tickets/:ticketId"         component={TicketDetails}    />
       <Route path="/servers/:guildId/transcripts"               component={ServerTranscripts}/>
       <Route path="/servers/:guildId/account"                   component={Account}          />
+      <Route path="/servers/:guildId/subscription"              component={Subscription}     />
       <Route component={NotFound} />
     </Switch>
   );
