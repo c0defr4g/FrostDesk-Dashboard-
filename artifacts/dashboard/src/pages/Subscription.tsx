@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { useParams } from "wouter";
+import { useParams, useLocation } from "wouter";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
-import { Check, Zap, Crown, Loader2, Star, CreditCard } from "lucide-react";
+import { Check, Zap, Crown, Loader2, Star, CreditCard, LogIn } from "lucide-react";
 
 interface Price {
   id: string;
@@ -48,8 +48,11 @@ const PREMIUM_FEATURES = [
   "Advanced analytics",
 ];
 
+const PENDING_KEY = "frostpanel_pending_paypal_sub";
+
 export default function Subscription() {
   const { guildId } = useParams<{ guildId: string }>();
+  const [, navigate]  = useLocation();
   const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
 
   const [status,          setStatus]          = useState<SubStatus | null>(null);
@@ -61,6 +64,30 @@ export default function Subscription() {
   const [paymentMode,     setPaymentMode]     = useState<"stripe" | "paypal">("stripe");
   const [error,           setError]           = useState<string | null>(null);
   const [success,         setSuccess]         = useState<string | null>(null);
+  const [sessionExpired,  setSessionExpired]  = useState(false);
+
+  const activatePayPalSub = async (subscriptionId: string): Promise<boolean> => {
+    const res  = await fetch(`${apiBase}/api/paypal/subscription-approved`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subscriptionId }),
+    });
+    const data = await res.json();
+    if (res.status === 401) {
+      // Session expired — save sub ID and ask user to log in
+      sessionStorage.setItem(PENDING_KEY, subscriptionId);
+      setSessionExpired(true);
+      return false;
+    }
+    if (data.success) {
+      sessionStorage.removeItem(PENDING_KEY);
+      setStatus({ plan: "premium", provider: "paypal", subscription: { id: subscriptionId } });
+      setSuccess("PayPal subscription activated! Welcome to Premium.");
+      return true;
+    }
+    setError(data.error ?? "Failed to activate subscription");
+    return false;
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -88,6 +115,12 @@ export default function Subscription() {
           setStatus({ plan: "premium", provider: "stripe", subscription: stripeSub.subscription });
         } else {
           setStatus({ plan: "free", provider: null, subscription: null });
+
+          // Check for a pending PayPal sub from before a session expiry
+          const pendingSub = sessionStorage.getItem(PENDING_KEY);
+          if (pendingSub && stripeSubRes.status !== 401) {
+            await activatePayPalSub(pendingSub);
+          }
         }
 
         if (products?.data) setStripeProducts(products.data);
@@ -139,22 +172,7 @@ export default function Subscription() {
 
   const handlePayPalApproval = async (subscriptionId: string) => {
     setError(null);
-    try {
-      const res  = await fetch(`${apiBase}/api/paypal/subscription-approved`, {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subscriptionId }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setStatus({ plan: "premium", provider: "paypal", subscription: { id: subscriptionId } });
-        setSuccess("PayPal subscription activated!");
-      } else {
-        setError(data.error ?? "Failed to activate subscription");
-      }
-    } catch {
-      setError("Failed to activate PayPal subscription.");
-    }
+    await activatePayPalSub(subscriptionId);
   };
 
   const handlePayPalCancel = async () => {
@@ -175,10 +193,17 @@ export default function Subscription() {
     }
   };
 
+  const handleLogin = () => {
+    window.location.href = `${apiBase}/api/auth/discord`;
+  };
+
   const isPremium     = status?.plan === "premium";
   const isPayPalPro   = isPremium && status?.provider === "paypal";
   const isStripePro   = isPremium && status?.provider === "stripe";
   const ppEnabled     = paypalConfig?.enabled && !!paypalConfig.clientId && !!paypalConfig.planId;
+
+  const formatPrice = (amount: number) =>
+    `$${amount / 100 % 1 === 0 ? (amount / 100).toFixed(0) : (amount / 100).toFixed(2)}`;
 
   return (
     <div className="p-6 max-w-4xl mx-auto space-y-8">
@@ -186,12 +211,11 @@ export default function Subscription() {
       <div className="space-y-1">
         <div className="flex items-center gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-white">Subscription</h1>
-          {isPremium && (
+          {isPremium ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/20 text-primary border border-primary/30">
               <Crown className="w-3 h-3" /> Premium Active
             </span>
-          )}
-          {!isPremium && (
+          ) : (
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/10 text-muted-foreground border border-white/10">
               Free Plan
             </span>
@@ -200,7 +224,23 @@ export default function Subscription() {
         <p className="text-sm text-muted-foreground">Manage your FrostPanel plan and billing.</p>
       </div>
 
-      {error   && <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
+      {/* Session expired — pending PayPal activation */}
+      {sessionExpired && (
+        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-5 py-4 space-y-3">
+          <p className="text-sm font-semibold text-yellow-400">Payment received — please log in to activate</p>
+          <p className="text-xs text-yellow-400/80">
+            Your PayPal payment was successful. Your session expired during checkout. Log in again and your Premium subscription will activate automatically.
+          </p>
+          <button
+            onClick={handleLogin}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-yellow-500/20 hover:bg-yellow-500/30 border border-yellow-500/30 text-sm font-semibold text-yellow-300 transition-colors"
+          >
+            <LogIn className="w-4 h-4" /> Log In to Activate
+          </button>
+        </div>
+      )}
+
+      {error   && !sessionExpired && <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</div>}
       {success && <div className="rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-400">{success}</div>}
 
       {loading ? (
@@ -305,11 +345,7 @@ export default function Subscription() {
                   </div>
                   <div className="flex items-baseline gap-1 mt-1">
                     <span className="text-3xl font-black text-white">
-                      {premiumPrice
-                        ? `$${(premiumPrice.unit_amount / 100 % 1 === 0
-                            ? (premiumPrice.unit_amount / 100).toFixed(0)
-                            : (premiumPrice.unit_amount / 100).toFixed(2))}`
-                        : "$0.10"}
+                      {premiumPrice ? formatPrice(premiumPrice.unit_amount) : "$0.10"}
                     </span>
                     <span className="text-sm text-muted-foreground">/month</span>
                   </div>
@@ -368,11 +404,7 @@ export default function Subscription() {
                       className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {checkoutLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                      {!premiumPrice
-                        ? "Loading..."
-                        : `Pay $${premiumPrice.unit_amount / 100 % 1 === 0
-                            ? (premiumPrice.unit_amount / 100).toFixed(0)
-                            : (premiumPrice.unit_amount / 100).toFixed(2)}/mo with Card`}
+                      {!premiumPrice ? "Loading..." : `Pay ${formatPrice(premiumPrice.unit_amount)}/mo with Card`}
                     </button>
                   )}
 
