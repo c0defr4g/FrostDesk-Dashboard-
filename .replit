@@ -32,4 +32,5 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-PAYPAL_PLAN_ID = "P-7H606682S4144543VNG7SOBI"
+PAYPAL_PLAN_ID = "P-4YA778322V6354719NG7SUZQ"
+PAYPAL_SANDBOX = "false"
