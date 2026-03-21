@@ -29,6 +29,7 @@ interface PanelButton {
   welcomeImageUrl: string;
   ticketCategoryId: string;
   closedCategoryId: string;
+  staffRoleIds: string[];
 }
 
 const BUTTON_STYLES: { key: PanelButton["style"]; label: string; discordColor: string; bgClass: string }[] = [
@@ -50,7 +51,7 @@ function safeUUID(): string {
 }
 
 function newButton(): PanelButton {
-  return { id: safeUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "", ticketCategoryId: "", closedCategoryId: "" };
+  return { id: safeUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "", ticketCategoryId: "", closedCategoryId: "", staffRoleIds: [] };
 }
 
 /* ── Default form ───────────────────────────────────────────────────────────  */
@@ -63,7 +64,6 @@ const defaultForm = () => ({
   embedThumbnailUrl: "",
   footerText:        "",
   allowUserDelete:   false,
-  staffRoleIds:      [] as string[],
   buttons:           [newButton()] as PanelButton[],
 });
 
@@ -186,11 +186,12 @@ function EmbedPreview({
 
 /* ── Button editor card ─────────────────────────────────────────────────────  */
 function ButtonEditor({
-  btn, index, total, categories,
+  btn, index, total, categories, roles,
   onChange, onRemove,
 }: {
   btn: PanelButton; index: number; total: number;
   categories: Array<{ id: string; name: string }>;
+  roles: Array<{ id: string; name: string; color: number }>;
   onChange: (updated: PanelButton) => void;
   onRemove: () => void;
 }) {
@@ -278,6 +279,18 @@ function ButtonEditor({
               {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
             </select>
           </div>
+        </div>
+
+        <div>
+          <label className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground/70 mb-1.5">
+            <ShieldCheck className="w-3 h-3" /> Staff Roles
+            <span className="font-normal text-muted-foreground/50">(can see &amp; manage these tickets)</span>
+          </label>
+          <RoleMultiSelect
+            roles={roles}
+            value={btn.staffRoleIds}
+            onChange={v => onChange({ ...btn, staffRoleIds: v })}
+          />
         </div>
 
         {/* Mini preview of how the welcome embed will look */}
@@ -402,20 +415,6 @@ function PanelFormModal({
             </div>
           </div>
 
-          {/* ── Staff Roles ── */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-              <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60">Staff Roles</p>
-            </div>
-            <p className="text-xs text-muted-foreground mb-2">Roles that can view, claim, close, and manage tickets created through this panel.</p>
-            <RoleMultiSelect
-              roles={roles}
-              value={form.staffRoleIds}
-              onChange={v => setForm(f => ({ ...f, staffRoleIds: v }))}
-            />
-          </div>
-
           {/* ── Buttons ── */}
           <div>
             <div className="flex items-center justify-between mb-3">
@@ -433,6 +432,7 @@ function PanelFormModal({
                   index={idx}
                   total={form.buttons.length}
                   categories={categories}
+                  roles={roles}
                   onChange={updated => updateButton(btn.id, updated)}
                   onRemove={() => removeButton(btn.id)}
                 />
@@ -702,6 +702,7 @@ export function ServerPanels() {
       welcomeImageUrl:  b.welcomeImageUrl  || undefined,
       ticketCategoryId: b.ticketCategoryId || undefined,
       closedCategoryId: b.closedCategoryId || undefined,
+      staffRoleIds:     b.staffRoleIds.length > 0 ? b.staffRoleIds : undefined,
     }));
 
   const configsToFormBtns = (configs: any[]): PanelButton[] =>
@@ -714,6 +715,7 @@ export function ServerPanels() {
       welcomeImageUrl:  c.welcomeImageUrl ?? "",
       ticketCategoryId: c.ticketCategoryId ?? "",
       closedCategoryId: c.closedCategoryId ?? "",
+      staffRoleIds:     c.staffRoleIds ?? [],
     }));
 
   /* ── Create ── */
@@ -730,7 +732,6 @@ export function ServerPanels() {
         embedThumbnailUrl: createForm.embedThumbnailUrl || null,
         footerText:        createForm.footerText        || null,
         allowUserDelete:   createForm.allowUserDelete,
-        staffRoleIds:      createForm.staffRoleIds,
         buttonConfigs:     formBtnsToConfigs(createForm.buttons) as any,
       } as any,
     }, {
@@ -759,7 +760,6 @@ export function ServerPanels() {
       embedThumbnailUrl: panel.embedThumbnailUrl ?? "",
       footerText:        panel.footerText        ?? "",
       allowUserDelete:   panel.allowUserDelete   ?? false,
-      staffRoleIds:      panel.staffRoleIds      ?? [],
       buttons:           configs,
     });
     setEditPanel(panel);
@@ -783,7 +783,6 @@ export function ServerPanels() {
           embedThumbnailUrl: editForm.embedThumbnailUrl || null,
           footerText:        editForm.footerText        || null,
           allowUserDelete:   editForm.allowUserDelete,
-          staffRoleIds:      editForm.staffRoleIds,
           buttonConfigs:     formBtnsToConfigs(editForm.buttons),
         }),
       });

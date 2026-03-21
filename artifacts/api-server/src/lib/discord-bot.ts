@@ -283,6 +283,7 @@ interface CustomBtnCfg {
   welcomeImageUrl?: string | null;
   ticketCategoryId?: string | null;
   closedCategoryId?: string | null;
+  staffRoleIds?: string[];
 }
 
 async function openCustomTicket(
@@ -314,7 +315,14 @@ async function openCustomTicket(
   const safeName = cfg.label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const channelName = `${safeName || "ticket"}-${String(ticketNumber).padStart(4, "0")}`;
 
-  const staffRoleIds = [...(settings?.staffRoleIds ?? []), ...(settings?.adminRoleIds ?? [])];
+  // Merge: button-level staff roles + guild-level staff + admin roles (dedup)
+  const staffRoleIds = [
+    ...new Set([
+      ...(cfg.staffRoleIds ?? []),
+      ...(settings?.staffRoleIds ?? []),
+      ...(settings?.adminRoleIds ?? []),
+    ]),
+  ];
   const channel = await guild.channels.create({
     name: channelName,
     type: ChannelType.GuildText,

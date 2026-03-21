@@ -12,6 +12,7 @@ export interface PanelButtonConfig {
   welcomeImageUrl?: string;        // Image embedded in the welcome message
   ticketCategoryId?: string | null;    // Discord category where ticket channel is created
   closedCategoryId?: string | null;    // Discord category where channel moves on close
+  staffRoleIds?: string[];             // Roles that can see/manage tickets from this button
 }
 
 export const ticketPanelsTable = pgTable("ticket_panels", {
