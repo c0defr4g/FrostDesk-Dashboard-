@@ -86,6 +86,11 @@ export class Storage {
     const [user] = await db.update(usersTable).set(stripeInfo).where(eq(usersTable.id, userId)).returning();
     return user;
   }
+
+  async updateUserPayPalInfo(userId: string, paypalSubscriptionId: string | null) {
+    const [user] = await db.update(usersTable).set({ paypalSubscriptionId }).where(eq(usersTable.id, userId)).returning();
+    return user;
+  }
 }
 
 export const storage = new Storage();
