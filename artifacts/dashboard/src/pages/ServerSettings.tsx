@@ -9,14 +9,14 @@ import { Settings2, Hash, ScrollText, Shield, Sliders } from "lucide-react";
 
 const BTN_KEYS = ["close", "confirm", "cancel", "reopen", "delete", "claim", "unclaim"] as const;
 type BtnKey = typeof BTN_KEYS[number];
-const BTN_LABELS: Record<BtnKey, { label: string; desc: string; defaultEmoji: string }> = {
-  close:   { label: "Close",         desc: "Close ticket button on welcome embed",         defaultEmoji: "🔒" },
-  confirm: { label: "Confirm Close",  desc: "Confirm button on close confirmation",          defaultEmoji: "✅" },
-  cancel:  { label: "Cancel Close",   desc: "Cancel button on close confirmation",           defaultEmoji: "❌" },
-  reopen:  { label: "Reopen",         desc: "Reopen ticket button after closing",            defaultEmoji: "🔓" },
-  delete:  { label: "Delete",         desc: "Delete ticket channel permanently",             defaultEmoji: "🗑️" },
-  claim:   { label: "Claim",          desc: "Claim a ticket (requires claim toggle on panel)", defaultEmoji: "👤" },
-  unclaim: { label: "Unclaim",        desc: "Release a claimed ticket",                     defaultEmoji: "↩" },
+const BTN_META: Record<BtnKey, { heading: string; desc: string; defaultEmoji: string; defaultLabel: string; defaultMessage: string }> = {
+  close:   { heading: "Close",         desc: "Close button on welcome embed",                   defaultEmoji: "🔒", defaultLabel: "Close",         defaultMessage: "Are you sure you want to close this ticket? A transcript will be saved." },
+  confirm: { heading: "Confirm Close",  desc: "Confirm button on the close confirmation prompt",  defaultEmoji: "✅", defaultLabel: "Confirm Close", defaultMessage: "" },
+  cancel:  { heading: "Cancel Close",   desc: "Cancel button on the close confirmation prompt",   defaultEmoji: "❌", defaultLabel: "Cancel",        defaultMessage: "" },
+  reopen:  { heading: "Reopen",         desc: "Reopen button shown after a ticket is closed",     defaultEmoji: "🔓", defaultLabel: "Reopen",        defaultMessage: "The ticket has been reopened. Staff will continue to assist you." },
+  delete:  { heading: "Delete",         desc: "Permanently delete the ticket channel",            defaultEmoji: "🗑️", defaultLabel: "Delete",       defaultMessage: "Deleting ticket in 5 seconds…" },
+  claim:   { heading: "Claim",          desc: "Claim button (requires panel claim toggle on)",    defaultEmoji: "👤", defaultLabel: "Claim",         defaultMessage: "is now handling this ticket." },
+  unclaim: { heading: "Unclaim",        desc: "Unclaim button shown after ticket is claimed",     defaultEmoji: "↩",  defaultLabel: "Unclaim",       defaultMessage: "has released the claim on this ticket." },
 };
 type StyleKey = "primary" | "success" | "danger" | "secondary";
 const STYLE_OPTIONS: { value: StyleKey; label: string; cls: string }[] = [
@@ -25,7 +25,7 @@ const STYLE_OPTIONS: { value: StyleKey; label: string; cls: string }[] = [
   { value: "danger",    label: "Danger (Red)",       cls: "text-[#ed4245]" },
   { value: "secondary", label: "Secondary (Grey)",   cls: "text-white/50" },
 ];
-type ButtonStylesForm = Record<BtnKey, { emoji: string; style: StyleKey }>;
+type ButtonStylesForm = Record<BtnKey, { emoji: string; style: StyleKey; label: string; message: string }>;
 
 function SectionCard({ icon: Icon, title, description, children }: {
   icon: any; title: string; description: string; children: React.ReactNode;
@@ -85,7 +85,12 @@ export function ServerSettings() {
   const updateSettings = useUpdateGuildSettings();
 
   const defaultButtonStyles = (): ButtonStylesForm =>
-    Object.fromEntries(BTN_KEYS.map(k => [k, { emoji: BTN_LABELS[k].defaultEmoji, style: "secondary" as StyleKey }])) as ButtonStylesForm;
+    Object.fromEntries(BTN_KEYS.map(k => [k, {
+      emoji:   BTN_META[k].defaultEmoji,
+      style:   "secondary" as StyleKey,
+      label:   BTN_META[k].defaultLabel,
+      message: BTN_META[k].defaultMessage,
+    }])) as ButtonStylesForm;
 
   const [form, setForm] = useState({
     logChannelId:        null as string | null,
@@ -101,9 +106,16 @@ export function ServerSettings() {
 
   useEffect(() => {
     if (settings) {
-      const saved = (settings as any).buttonStyles as ButtonStylesForm | null;
+      const saved = (settings as any).buttonStyles as Partial<ButtonStylesForm> | null;
       const merged = defaultButtonStyles();
-      if (saved) BTN_KEYS.forEach(k => { if (saved[k]) merged[k] = { emoji: saved[k].emoji ?? merged[k].emoji, style: (saved[k].style as StyleKey) ?? merged[k].style }; });
+      if (saved) BTN_KEYS.forEach(k => {
+        if (saved[k]) merged[k] = {
+          emoji:   saved[k]!.emoji   || merged[k].emoji,
+          style:   (saved[k]!.style as StyleKey) || merged[k].style,
+          label:   saved[k]!.label   || merged[k].label,
+          message: saved[k]!.message !== undefined ? saved[k]!.message : merged[k].message,
+        };
+      });
       setForm({
         logChannelId:        settings.logChannelId        ?? null,
         transcriptChannelId: settings.transcriptChannelId ?? null,
@@ -240,38 +252,74 @@ export function ServerSettings() {
 
         {/* E — Button Styles */}
         <div className="lg:col-span-2">
-          <SectionCard icon={Sliders} title="Button Styles" description="Customize the emoji and color of every bot action button.">
+          <SectionCard icon={Sliders} title="Button Styles" description="Customize the appearance and messages of every bot action button.">
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
               {BTN_KEYS.map(key => {
-                const { label, desc, defaultEmoji } = BTN_LABELS[key];
+                const meta = BTN_META[key];
                 const val = form.buttonStyles[key];
                 const styleOpt = STYLE_OPTIONS.find(s => s.value === val.style) ?? STYLE_OPTIONS[3]!;
+                const updateField = (field: string, value: string) =>
+                  setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], [field]: value } } }));
                 return (
-                  <div key={key} className="rounded-lg border border-white/8 bg-white/[0.02] p-3 space-y-2.5">
+                  <div key={key} className="rounded-lg border border-white/8 bg-white/[0.02] p-3 space-y-3">
+                    {/* Header */}
                     <div>
-                      <p className="text-sm text-white font-medium">{label}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">{desc}</p>
+                      <p className="text-sm text-white font-semibold">{meta.heading}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">{meta.desc}</p>
                     </div>
-                    <div className="flex items-center gap-2">
+
+                    {/* Emoji + Color row */}
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1.5">Appearance</p>
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={val.emoji}
+                          onChange={e => updateField("emoji", e.target.value)}
+                          placeholder={meta.defaultEmoji}
+                          title="Emoji (optional)"
+                          className="w-12 h-8 px-1 text-center rounded-md bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                        />
+                        <select
+                          value={val.style}
+                          onChange={e => updateField("style", e.target.value)}
+                          className={`flex-1 h-8 px-2 rounded-md bg-background border border-white/8 text-xs focus:outline-none focus:ring-2 focus:ring-primary/40 transition ${styleOpt.cls}`}
+                        >
+                          {STYLE_OPTIONS.map(o => (
+                            <option key={o.value} value={o.value} className="text-white bg-[#0d0d14]">{o.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Label */}
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1.5">Button Name</p>
                       <input
-                        value={val.emoji}
-                        onChange={e => setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], emoji: e.target.value } } }))}
-                        placeholder={defaultEmoji}
-                        className="w-14 h-8 px-2 text-center rounded-md bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                        value={val.label}
+                        onChange={e => updateField("label", e.target.value)}
+                        placeholder={meta.defaultLabel}
+                        className="w-full h-8 px-2.5 rounded-md bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
                       />
-                      <select
-                        value={val.style}
-                        onChange={e => setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], style: e.target.value as StyleKey } } }))}
-                        className={`flex-1 h-8 px-2 rounded-md bg-background border border-white/8 text-xs focus:outline-none focus:ring-2 focus:ring-primary/40 transition ${styleOpt.cls}`}
-                      >
-                        {STYLE_OPTIONS.map(o => (
-                          <option key={o.value} value={o.value} className="text-white bg-[#0d0d14]">{o.label}</option>
-                        ))}
-                      </select>
                     </div>
-                    <div className="text-xs px-2.5 py-1 rounded-md bg-white/5 text-white/60 inline-flex items-center gap-1.5">
-                      <span>{val.emoji || defaultEmoji}</span>
-                      <span className={styleOpt.cls}>{label}</span>
+
+                    {/* Message (not shown for confirm/cancel which have no embed message) */}
+                    {key !== "confirm" && key !== "cancel" && key !== "delete" && (
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-muted-foreground/60 mb-1.5">Embed Message</p>
+                        <textarea
+                          value={val.message}
+                          onChange={e => updateField("message", e.target.value)}
+                          placeholder={meta.defaultMessage || "Leave blank for default"}
+                          rows={2}
+                          className="w-full px-2.5 py-1.5 rounded-md bg-background border border-white/8 text-xs text-white placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none"
+                        />
+                      </div>
+                    )}
+
+                    {/* Preview */}
+                    <div className={`text-xs px-2.5 py-1 rounded-md bg-white/5 inline-flex items-center gap-1.5 ${styleOpt.cls}`}>
+                      <span className="text-white/70">{val.emoji || meta.defaultEmoji}</span>
+                      <span className="font-medium">{val.label || meta.defaultLabel}</span>
                     </div>
                   </div>
                 );

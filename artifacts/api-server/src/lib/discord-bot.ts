@@ -134,14 +134,14 @@ async function sendLog(guild: Guild, embed: EmbedBuilder) {
 }
 
 // ─── Button style helpers ─────────────────────────────────────────────────
-const DEFAULT_BTN: Record<string, { emoji: string; style: string; label: string }> = {
-  close:   { emoji: "🔒", style: "danger",    label: "Close"         },
-  confirm: { emoji: "✅", style: "danger",    label: "Confirm Close" },
-  cancel:  { emoji: "❌", style: "secondary", label: "Cancel"        },
-  reopen:  { emoji: "🔓", style: "success",   label: "Reopen"        },
-  delete:  { emoji: "🗑️", style: "danger",   label: "Delete"        },
-  claim:   { emoji: "👤", style: "secondary", label: "Claim"         },
-  unclaim: { emoji: "↩",  style: "secondary", label: "Unclaim"       },
+const DEFAULT_BTN: Record<string, { emoji: string; style: string; label: string; message: string }> = {
+  close:   { emoji: "🔒", style: "danger",    label: "Close",         message: "Are you sure you want to close this ticket? A transcript will be saved."     },
+  confirm: { emoji: "✅", style: "danger",    label: "Confirm Close", message: "Confirm Close" },
+  cancel:  { emoji: "❌", style: "secondary", label: "Cancel",        message: "Cancel"        },
+  reopen:  { emoji: "🔓", style: "success",   label: "Reopen",        message: "The ticket has been reopened. Staff will continue to assist you."             },
+  delete:  { emoji: "🗑️", style: "danger",   label: "Delete",        message: "Deleting ticket in 5 seconds…"                                               },
+  claim:   { emoji: "👤", style: "secondary", label: "Claim",         message: "is now handling this ticket."                                                  },
+  unclaim: { emoji: "↩",  style: "secondary", label: "Unclaim",       message: "has released the claim on this ticket."                                        },
 };
 
 function toDS(s?: string): ButtonStyle {
@@ -153,15 +153,24 @@ function toDS(s?: string): ButtonStyle {
   }
 }
 
+type BtnCfg = { emoji?: string; style?: string; label?: string; message?: string };
+
 function mkBtn(key: string, customId: string, styles?: ButtonStylesMap | null) {
   const d = DEFAULT_BTN[key]!;
-  const c = (styles as Record<string, { emoji?: string; style?: string }>)?.[key] ?? {};
-  const emoji = c.emoji ?? d.emoji;
-  const style = c.style ?? d.style;
+  const c: BtnCfg = (styles as Record<string, BtnCfg>)?.[key] ?? {};
+  const emoji = c.emoji || d.emoji;
+  const style = c.style || d.style;
+  const label = c.label || d.label;
   return new ButtonBuilder()
     .setCustomId(customId)
-    .setLabel(`${emoji} ${d.label}`)
+    .setLabel(`${emoji} ${label}`)
     .setStyle(toDS(style));
+}
+
+function btnMsg(key: string, styles?: ButtonStylesMap | null): string {
+  const d = DEFAULT_BTN[key]!;
+  const c: BtnCfg = (styles as Record<string, BtnCfg>)?.[key] ?? {};
+  return c.message || d.message;
 }
 
 /** Open ticket action row — Close always shown, Claim if enabled */
@@ -427,7 +436,7 @@ async function openCustomTicket(
   return { ticket: ticket!, channel };
 }
 
-// ─── Shared: perform the actual close ────────────────────────────────────────
+// ─── Shared: perform the actual close (sends directly to channel) ─────────────
 async function doCloseTicket(
   interaction: ButtonInteraction,
   guild: import("discord.js").Guild,
@@ -451,7 +460,8 @@ async function doCloseTicket(
     .setColor(0xed4245)
     .setTimestamp();
 
-  await interaction.reply({ embeds: [closedEmbed], components: [closedRow(ticket.id, styles)] });
+  // Send directly to channel (interaction may already be responded to via update())
+  await channel.send({ embeds: [closedEmbed], components: [closedRow(ticket.id, styles)] });
 
   await generateAndSaveTranscript(guild, ticket, channel, interaction.user.id);
 
@@ -501,20 +511,20 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
   // ── CLOSE — send ephemeral confirm/cancel ────────────────────────────────
   if (action === "close") {
     if (ticket.status === "closed") {
-      return interaction.reply({ content: "This ticket is already closed.", ephemeral: true });
+      return interaction.reply({ content: "This ticket is already closed.", flags: 64 });
     }
     const canClose =
       staffCheck ||
       (settings?.allowUserClose !== false && ticket.userId === interaction.user.id);
     if (!canClose) {
-      return interaction.reply({ content: "❌ You don't have permission to close this ticket.", ephemeral: true });
+      return interaction.reply({ content: "❌ You don't have permission to close this ticket.", flags: 64 });
     }
     return interaction.reply({
-      ephemeral: true,
+      flags: 64,
       embeds: [
         new EmbedBuilder()
           .setTitle("Close this ticket?")
-          .setDescription("Are you sure you want to close this ticket? This will lock the channel and generate a transcript.")
+          .setDescription(btnMsg("close", styles))
           .setColor(0xed4245),
       ],
       components: [confirmCloseRow(ticketId, styles)],
@@ -523,72 +533,79 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
   // ── CONFIRM CLOSE ────────────────────────────────────────────────────────
   } else if (action === "confirm_close") {
     if (ticket.status === "closed") {
-      return interaction.reply({ content: "This ticket is already closed.", ephemeral: true });
+      return interaction.update({ embeds: [], content: "This ticket is already closed.", components: [] });
     }
     const canClose =
       staffCheck ||
       (settings?.allowUserClose !== false && ticket.userId === interaction.user.id);
     if (!canClose) {
-      return interaction.reply({ content: "❌ You don't have permission to close this ticket.", ephemeral: true });
+      return interaction.update({ embeds: [], content: "❌ You don't have permission.", components: [] });
     }
+    // Dismiss the ephemeral confirm prompt, then send visible close message to channel
+    await interaction.update({ embeds: [], content: "🔒 Closing ticket…", components: [] });
     await doCloseTicket(interaction, guild, ticket);
 
   // ── CANCEL CLOSE ─────────────────────────────────────────────────────────
   } else if (action === "cancel_close") {
-    return interaction.reply({ content: "Close cancelled.", ephemeral: true });
+    return interaction.update({ embeds: [], content: "Close cancelled.", components: [] });
 
   // ── REOPEN ───────────────────────────────────────────────────────────────
   } else if (action === "reopen") {
     if (!staffCheck) {
-      return interaction.reply({ content: "❌ Only staff can re-open tickets.", ephemeral: true });
+      return interaction.reply({ content: "❌ Only staff can re-open tickets.", flags: 64 });
     }
     if (ticket.status === "open") {
-      return interaction.reply({ content: "This ticket is already open.", ephemeral: true });
+      return interaction.reply({ content: "This ticket is already open.", flags: 64 });
     }
 
     await db.update(ticketsTable)
       .set({ status: "open", closedBy: null, closedAt: null })
       .where(eq(ticketsTable.id, ticketId));
 
-    const channel = interaction.channel as TextChannel;
-    try { await channel.permissionOverwrites.edit(ticket.userId, { SendMessages: true }); } catch { /* */ }
+    const reopenChannel = interaction.channel as TextChannel;
+    try { await reopenChannel.permissionOverwrites.edit(ticket.userId, { SendMessages: true }); } catch { /* */ }
 
     const claimEnabled = await getPanelClaimEnabled(ticket.panelId);
 
     await interaction.reply({
-      embeds: [new EmbedBuilder().setTitle("🔓 Ticket Reopened").setDescription(`Reopened by <@${interaction.user.id}>`).setColor(0x57f287).setTimestamp()],
+      embeds: [new EmbedBuilder()
+        .setTitle("🔓 Ticket Reopened")
+        .setDescription(btnMsg("reopen", styles))
+        .setColor(0x57f287).setTimestamp()],
       components: [ticketActionRow(ticketId, claimEnabled, styles)],
     });
 
     await sendLog(guild, new EmbedBuilder()
       .setTitle("🔓 Ticket Reopened").setColor(0x57f287)
       .addFields(
-        { name: "Ticket", value: `#${ticket.ticketNumber}`, inline: true },
+        { name: "Ticket",      value: `#${ticket.ticketNumber}`, inline: true },
         { name: "Reopened By", value: `<@${interaction.user.id}>`, inline: true },
-        { name: "User", value: `<@${ticket.userId}>`, inline: true },
+        { name: "User",        value: `<@${ticket.userId}>`, inline: true },
       ).setTimestamp());
 
   // ── CLAIM ────────────────────────────────────────────────────────────────
   } else if (action === "claim") {
     if (!staffCheck) {
-      return interaction.reply({ content: "❌ Only staff can claim tickets.", ephemeral: true });
+      return interaction.reply({ content: "❌ Only staff can claim tickets.", flags: 64 });
     }
     if (ticket.claimedBy) {
-      return interaction.reply({ content: `❌ Already claimed by <@${ticket.claimedBy}>.`, ephemeral: true });
+      return interaction.reply({ content: `❌ Already claimed by <@${ticket.claimedBy}>.`, flags: 64 });
     }
 
     await db.update(ticketsTable)
       .set({ claimedBy: interaction.user.id, claimedByUsername: interaction.user.username })
       .where(eq(ticketsTable.id, ticketId));
 
-    const channel = interaction.channel as TextChannel;
+    const claimChannel = interaction.channel as TextChannel;
     const safeName = interaction.user.username.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 20) || "staff";
-    try { await channel.setName(`claimed-${safeName}`); } catch { /* may fail if rate-limited */ }
+    try { await claimChannel.setName(`claimed-${safeName}`); } catch { /* rate-limit safe */ }
 
+    // Remove stale buttons from the message that was clicked, then reply with new state
+    try { await interaction.message.edit({ components: [] }); } catch { /* */ }
     await interaction.reply({
       embeds: [new EmbedBuilder()
         .setTitle("👤 Ticket Claimed")
-        .setDescription(`<@${interaction.user.id}> is now handling this ticket.`)
+        .setDescription(`<@${interaction.user.id}> ${btnMsg("claim", styles)}`)
         .setColor(0xfee75c).setTimestamp()],
       components: [claimedRow(ticketId, styles)],
     });
@@ -596,33 +613,35 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
     await sendLog(guild, new EmbedBuilder()
       .setTitle("👤 Ticket Claimed").setColor(0xfee75c)
       .addFields(
-        { name: "Ticket", value: `#${ticket.ticketNumber}`, inline: true },
+        { name: "Ticket",     value: `#${ticket.ticketNumber}`, inline: true },
         { name: "Claimed By", value: `<@${interaction.user.id}>`, inline: true },
-        { name: "User", value: `<@${ticket.userId}>`, inline: true },
+        { name: "User",       value: `<@${ticket.userId}>`, inline: true },
       ).setTimestamp());
 
   // ── UNCLAIM ──────────────────────────────────────────────────────────────
   } else if (action === "unclaim") {
     if (!staffCheck) {
-      return interaction.reply({ content: "❌ Only staff can unclaim tickets.", ephemeral: true });
+      return interaction.reply({ content: "❌ Only staff can unclaim tickets.", flags: 64 });
     }
     if (!ticket.claimedBy) {
-      return interaction.reply({ content: "This ticket is not currently claimed.", ephemeral: true });
+      return interaction.reply({ content: "This ticket is not currently claimed.", flags: 64 });
     }
 
     await db.update(ticketsTable)
       .set({ claimedBy: null, claimedByUsername: null })
       .where(eq(ticketsTable.id, ticketId));
 
-    const channel = interaction.channel as TextChannel;
+    const unclaimChannel = interaction.channel as TextChannel;
     const nameFormat = settings?.ticketNameFormat ?? "ticket-{number}";
     const originalName = nameFormat.replace("{number}", String(ticket.ticketNumber)).replace("{username}", ticket.username ?? "user");
-    try { await channel.setName(originalName); } catch { /* */ }
+    try { await unclaimChannel.setName(originalName); } catch { /* */ }
 
+    // Remove stale buttons from the message that was clicked, then reply with new state
+    try { await interaction.message.edit({ components: [] }); } catch { /* */ }
     await interaction.reply({
       embeds: [new EmbedBuilder()
         .setTitle("↩ Ticket Unclaimed")
-        .setDescription(`<@${interaction.user.id}> removed the claim.`)
+        .setDescription(`<@${interaction.user.id}> ${btnMsg("unclaim", styles)}`)
         .setColor(0x99aab5).setTimestamp()],
       components: [unclaimedRow(ticketId, styles)],
     });
@@ -630,7 +649,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
     await sendLog(guild, new EmbedBuilder()
       .setTitle("↩ Ticket Unclaimed").setColor(0x99aab5)
       .addFields(
-        { name: "Ticket", value: `#${ticket.ticketNumber}`, inline: true },
+        { name: "Ticket",      value: `#${ticket.ticketNumber}`, inline: true },
         { name: "Unclaimed By", value: `<@${interaction.user.id}>`, inline: true },
       ).setTimestamp());
 
@@ -647,7 +666,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
         { name: "Deleted By", value: `<@${interaction.user.id}>`, inline: true },
       ).setTimestamp());
 
-    await interaction.reply({ content: "🗑️ Deleting ticket in 5 seconds…" });
+    await interaction.reply({ content: btnMsg("delete", styles) });
     await new Promise((r) => setTimeout(r, 5000));
     await interaction.channel?.delete().catch(() => {});
   }
@@ -677,6 +696,7 @@ async function handleTicketCommand(interaction: ChatInputCommandInteraction) {
       (settings?.allowUserClose !== false && ticket.userId === interaction.user.id);
     if (!canClose) return interaction.reply({ content: "❌ You don't have permission to close this ticket.", ephemeral: true });
     const reason = interaction.options.getString("reason") ?? undefined;
+    await interaction.reply({ content: "🔒 Closing ticket…", flags: 64 });
     await doCloseTicket(interaction as unknown as ButtonInteraction, guild, ticket, reason);
 
   } else if (subcommand === "reopen") {

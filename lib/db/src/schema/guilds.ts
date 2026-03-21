@@ -2,7 +2,7 @@ import { pgTable, text, integer, boolean, timestamp, json } from "drizzle-orm/pg
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
-export interface ButtonStyleCfg { emoji?: string; style?: string }
+export interface ButtonStyleCfg { emoji?: string; style?: string; label?: string; message?: string; }
 export interface ButtonStylesMap {
   close?:   ButtonStyleCfg;
   confirm?: ButtonStyleCfg;
