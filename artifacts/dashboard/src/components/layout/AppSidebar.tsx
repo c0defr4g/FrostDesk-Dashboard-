@@ -111,7 +111,7 @@ export function AppSidebar({ guildId, guildName, guildIcon }: AppSidebarProps) {
       {/* Sidebar panel */}
       <aside className={`
         fixed md:static inset-y-0 left-0 z-50 w-60 shrink-0
-        bg-[#0d0f1a] border-r border-white/5
+        bg-sidebar border-r border-white/[0.06]
         transition-transform duration-300 ease-in-out
         ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
       `}>

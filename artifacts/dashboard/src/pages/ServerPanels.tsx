@@ -116,7 +116,7 @@ export function ServerPanels() {
       </div>
 
       {/* FrostPanel default panel info */}
-      <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-4 mb-6 flex gap-3 items-start">
+      <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 mb-6 flex gap-3 items-start">
         <LayoutTemplate className="w-5 h-5 text-indigo-400 shrink-0 mt-0.5" />
         <div>
           <p className="text-sm font-semibold text-white mb-1">Built-in /panel Command</p>
@@ -136,11 +136,11 @@ export function ServerPanels() {
 
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1,2].map(i => <div key={i} className="h-52 rounded-2xl bg-white/5 animate-pulse" />)}
+          {[1,2].map(i => <div key={i} className="h-52 rounded-xl bg-white/5 animate-pulse" />)}
         </div>
       ) : (panels?.length ?? 0) === 0 ? (
-        <div className="rounded-2xl border border-white/5 bg-[#0d0f1a] py-16 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-white/5 flex items-center justify-center mx-auto mb-4">
+        <div className="rounded-xl border border-white/5 bg-card py-16 text-center">
+          <div className="w-12 h-12 rounded-xl bg-white/5 flex items-center justify-center mx-auto mb-4">
             <LayoutTemplate className="w-6 h-6 text-muted-foreground" />
           </div>
           <h3 className="font-semibold text-white mb-1">No custom panels yet</h3>
@@ -153,7 +153,7 @@ export function ServerPanels() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {panels?.map(panel => (
-            <div key={panel.id} className="rounded-2xl border border-white/5 bg-[#0d0f1a] p-5 flex flex-col">
+            <div key={panel.id} className="rounded-xl border border-white/5 bg-card p-5 flex flex-col">
               <div className="flex items-start justify-between mb-4">
                 <h3 className="font-semibold text-white truncate pr-2">{panel.name}</h3>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -181,8 +181,8 @@ export function ServerPanels() {
       {showCreate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowCreate(false)} />
-          <div className="relative z-10 w-full max-w-lg bg-[#0d0f1a] border border-white/10 rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="p-5 border-b border-white/[0.05]">
+          <div className="relative z-10 w-full max-w-lg bg-card border border-white/10 rounded-xl shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="p-5 border-b border-white/8">
               <h2 className="font-semibold text-white">Create Custom Panel</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Configure the embed that users will see.</p>
             </div>
@@ -199,7 +199,7 @@ export function ServerPanels() {
                     value={(form as any)[f.key]}
                     onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
                     placeholder={f.placeholder}
-                    className="w-full h-10 px-3 rounded-xl bg-[#080a14] border border-white/5 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+                    className="w-full h-10 px-3 rounded-xl bg-background border border-white/5 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                   />
                 </div>
               ))}
@@ -209,7 +209,7 @@ export function ServerPanels() {
                   rows={2}
                   value={form.embedDescription}
                   onChange={e => setForm(prev => ({ ...prev, embedDescription: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-[#080a14] border border-white/5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none"
+                  className="w-full px-3 py-2 rounded-xl bg-background border border-white/5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-primary/50 resize-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -218,17 +218,17 @@ export function ServerPanels() {
                   <div className="flex gap-2">
                     <input type="color" value={form.embedColor}
                       onChange={e => setForm(prev => ({ ...prev, embedColor: e.target.value }))}
-                      className="w-10 h-10 p-1 rounded-lg bg-[#080a14] border border-white/5 cursor-pointer" />
+                      className="w-10 h-10 p-1 rounded-lg bg-background border border-white/5 cursor-pointer" />
                     <input value={form.embedColor}
                       onChange={e => setForm(prev => ({ ...prev, embedColor: e.target.value }))}
-                      className="flex-1 h-10 px-3 rounded-xl bg-[#080a14] border border-white/5 text-sm text-white font-mono focus:outline-none" />
+                      className="flex-1 h-10 px-3 rounded-xl bg-background border border-white/5 text-sm text-white font-mono focus:outline-none" />
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Button Style</label>
                   <select value={form.buttonStyle}
                     onChange={e => setForm(prev => ({ ...prev, buttonStyle: e.target.value as any }))}
-                    className="w-full h-10 px-3 rounded-xl bg-[#080a14] border border-white/5 text-sm text-white focus:outline-none">
+                    className="w-full h-10 px-3 rounded-xl bg-background border border-white/5 text-sm text-white focus:outline-none">
                     <option value="primary">Primary (Blurple)</option>
                     <option value="secondary">Secondary (Gray)</option>
                     <option value="success">Success (Green)</option>
@@ -262,11 +262,11 @@ export function ServerPanels() {
       {sendModalPanel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSendModalPanel(null)} />
-          <div className="relative z-10 w-full max-w-sm bg-[#0d0f1a] border border-white/10 rounded-2xl shadow-2xl p-5">
+          <div className="relative z-10 w-full max-w-sm bg-card border border-white/10 rounded-xl shadow-2xl p-5">
             <h2 className="font-semibold text-white mb-1">Send Panel</h2>
             <p className="text-xs text-muted-foreground mb-4">Choose a channel to send "{sendModalPanel.name}" to.</p>
             <select value={sendChannelId} onChange={e => setSendChannelId(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl bg-[#080a14] border border-white/5 text-sm text-white mb-4 focus:outline-none focus:ring-1 focus:ring-primary/50">
+              className="w-full h-10 px-3 rounded-xl bg-background border border-white/5 text-sm text-white mb-4 focus:outline-none focus:ring-1 focus:ring-primary/50">
               <option value="">— Select a channel —</option>
               {channels?.text.map(c => (
                 <option key={c.id} value={c.id}>#{c.name}</option>

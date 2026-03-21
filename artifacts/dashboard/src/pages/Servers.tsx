@@ -18,7 +18,7 @@ export function Servers() {
   );
 
   return (
-    <div className="min-h-screen bg-[#080a14]">
+    <div className="min-h-screen bg-background">
       <Navbar />
 
       <main className="max-w-7xl mx-auto px-5 md:px-8 py-10">
@@ -33,7 +33,7 @@ export function Servers() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Search servers…"
-              className="w-full h-10 pl-9 pr-4 rounded-xl bg-[#0d0f1a] border border-white/[0.06] text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
+              className="w-full h-10 pl-9 pr-4 rounded-xl bg-card border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
             />
           </div>
         </div>
@@ -41,12 +41,12 @@ export function Servers() {
         {isGuildsLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {[...Array(4)].map((_, i) => (
-              <div key={i} className="h-52 rounded-2xl bg-white/[0.03] border border-white/[0.04] animate-pulse" />
+              <div key={i} className="h-52 rounded-xl bg-white/[0.03] border border-white/[0.04] animate-pulse" />
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-white/[0.06] bg-[#0d0f1a] py-20 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center mx-auto mb-4">
+          <div className="rounded-xl border border-white/8 bg-card py-20 text-center">
+            <div className="w-14 h-14 rounded-xl bg-white/5 flex items-center justify-center mx-auto mb-4">
               <Server className="w-7 h-7 text-muted-foreground" />
             </div>
             <h3 className="text-lg font-semibold text-white mb-2">No servers found</h3>
@@ -68,13 +68,13 @@ export function Servers() {
                 transition={{ delay: idx * 0.04 }}
               >
                 <Link href={`/servers/${guild.id}`}>
-                  <div className="group rounded-2xl border border-white/[0.06] bg-[#0d0f1a] p-5 flex flex-col cursor-pointer hover:border-primary/30 hover:bg-[#0f1120] transition-all duration-200">
+                  <div className="group rounded-xl border border-white/8 bg-card p-5 flex flex-col cursor-pointer hover:border-primary/30 hover:bg-card transition-all duration-200">
                     {/* Icon */}
                     <div className="mb-4">
                       {guild.iconUrl ? (
-                        <img src={guild.iconUrl} alt={guild.name} className="w-14 h-14 rounded-2xl shadow-lg" />
+                        <img src={guild.iconUrl} alt={guild.name} className="w-14 h-14 rounded-xl shadow-lg" />
                       ) : (
-                        <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-xl font-bold text-white">
+                        <div className="w-14 h-14 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-xl font-bold text-white">
                           {guild.name.charAt(0)}
                         </div>
                       )}
