@@ -789,7 +789,25 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
       return handleTicketActionButton(interaction, action!, parseInt(rawId!));
     }
 
-    // Legacy open_ticket_<panelId> buttons from dashboard-sent panels
+    // Multi-category panel buttons: open_panel_<panelId>_<categoryKey>
+    const panelCatMatch = id.match(/^open_panel_(\d+)_(\w+)$/);
+    if (panelCatMatch) {
+      await interaction.deferReply({ ephemeral: true });
+      const categoryKey = panelCatMatch[2]! as CategoryKey;
+      if (!CATEGORIES[categoryKey]) {
+        return interaction.editReply({ content: "❌ Invalid category." });
+      }
+      const result = await openCategoryTicket(
+        interaction.guild!,
+        interaction.user.id,
+        interaction.user.username,
+        categoryKey
+      );
+      if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
+      return interaction.editReply({ content: `✅ Ticket created: <#${result.channel.id}>` });
+    }
+
+    // Legacy single-button panels: open_ticket_<panelId>
     const legacyMatch = id.match(/^open_ticket_(\d+)$/);
     if (legacyMatch) {
       await interaction.deferReply({ ephemeral: true });
@@ -801,12 +819,12 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
         .limit(1);
       if (!panel) return interaction.editReply({ content: "Panel not found." });
 
-      // Re-use support category for dashboard panels
+      const catKey = ((panel.enabledCategories ?? [])[0] ?? "support") as CategoryKey;
       const result = await openCategoryTicket(
         interaction.guild!,
         interaction.user.id,
         interaction.user.username,
-        "support"
+        CATEGORIES[catKey] ? catKey : "support"
       );
       if ("error" in result) return interaction.editReply({ content: `❌ ${result.error}` });
       return interaction.editReply({ content: `✅ Ticket created: <#${result.channel.id}>` });
