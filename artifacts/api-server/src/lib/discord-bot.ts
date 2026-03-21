@@ -282,6 +282,7 @@ interface CustomBtnCfg {
   welcomeMessage?: string | null;
   welcomeImageUrl?: string | null;
   ticketCategoryId?: string | null;
+  closedCategoryId?: string | null;
 }
 
 async function openCustomTicket(
@@ -425,11 +426,21 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
     // Generate and store transcript
     await generateAndSaveTranscript(guild, ticket, channel, interaction.user.id);
 
-    // Move channel to closed category if configured
+    // Move channel to closed category — per-button config takes priority over guild fallback
     const closedSettings = await getGuildSettings(guild.id);
-    if (closedSettings?.closedCategoryId) {
+    let targetClosedCategory: string | null = closedSettings?.closedCategoryId ?? null;
+    if (ticket.panelId) {
+      const [panel] = await db.select().from(ticketPanelsTable)
+        .where(eq(ticketPanelsTable.id, ticket.panelId)).limit(1);
+      if (panel) {
+        const btnCfgs = (panel.buttonConfigs ?? []) as CustomBtnCfg[];
+        const matchedBtn = btnCfgs.find(c => c.label === ticket.panelName);
+        if (matchedBtn?.closedCategoryId) targetClosedCategory = matchedBtn.closedCategoryId;
+      }
+    }
+    if (targetClosedCategory) {
       try {
-        await (channel as TextChannel).setParent(closedSettings.closedCategoryId, { lockPermissions: false });
+        await (channel as TextChannel).setParent(targetClosedCategory, { lockPermissions: false });
       } catch { /* category may be unavailable */ }
     }
 

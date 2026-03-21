@@ -27,6 +27,7 @@ interface PanelButton {
   welcomeMessage: string;
   welcomeImageUrl: string;
   ticketCategoryId: string;
+  closedCategoryId: string;
 }
 
 const BUTTON_STYLES: { key: PanelButton["style"]; label: string; discordColor: string; bgClass: string }[] = [
@@ -48,7 +49,7 @@ function safeUUID(): string {
 }
 
 function newButton(): PanelButton {
-  return { id: safeUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "", ticketCategoryId: "" };
+  return { id: safeUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "", ticketCategoryId: "", closedCategoryId: "" };
 }
 
 /* ── Default form ───────────────────────────────────────────────────────────  */
@@ -180,17 +181,31 @@ function ButtonEditor({
             placeholder="https://example.com/image.png" className={inputCls} />
         </div>
 
-        <div>
-          <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">
-            Ticket Category <span className="font-normal text-muted-foreground/50">(Discord channel category)</span>
-          </label>
-          <select
-            value={btn.ticketCategoryId || "none"}
-            onChange={e => onChange({ ...btn, ticketCategoryId: e.target.value === "none" ? "" : e.target.value })}
-            className={inputCls + " cursor-pointer"}>
-            <option value="none">None (no category)</option>
-            {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
-          </select>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">
+              Open Category <span className="font-normal text-muted-foreground/50">(ticket created in)</span>
+            </label>
+            <select
+              value={btn.ticketCategoryId || "none"}
+              onChange={e => onChange({ ...btn, ticketCategoryId: e.target.value === "none" ? "" : e.target.value })}
+              className={inputCls + " cursor-pointer"}>
+              <option value="none">None</option>
+              {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">
+              Close Category <span className="font-normal text-muted-foreground/50">(moved to on close)</span>
+            </label>
+            <select
+              value={btn.closedCategoryId || "none"}
+              onChange={e => onChange({ ...btn, closedCategoryId: e.target.value === "none" ? "" : e.target.value })}
+              className={inputCls + " cursor-pointer"}>
+              <option value="none">None</option>
+              {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+            </select>
+          </div>
         </div>
 
         {/* Mini preview of how the welcome embed will look */}
@@ -605,6 +620,7 @@ export function ServerPanels() {
       welcomeMessage:   b.welcomeMessage   || undefined,
       welcomeImageUrl:  b.welcomeImageUrl  || undefined,
       ticketCategoryId: b.ticketCategoryId || undefined,
+      closedCategoryId: b.closedCategoryId || undefined,
     }));
 
   const configsToFormBtns = (configs: any[]): PanelButton[] =>
@@ -616,6 +632,7 @@ export function ServerPanels() {
       welcomeMessage:   c.welcomeMessage ?? "",
       welcomeImageUrl:  c.welcomeImageUrl ?? "",
       ticketCategoryId: c.ticketCategoryId ?? "",
+      closedCategoryId: c.closedCategoryId ?? "",
     }));
 
   /* ── Create ── */
@@ -738,7 +755,7 @@ export function ServerPanels() {
     const previewBtns: PanelButton[] = configs.map((c: any) => ({
       id: c.id ?? c.label, label: c.label ?? "", style: c.style ?? "primary",
       emoji: c.emoji ?? "", welcomeMessage: c.welcomeMessage ?? "", welcomeImageUrl: c.welcomeImageUrl ?? "",
-      ticketCategoryId: c.ticketCategoryId ?? "",
+      ticketCategoryId: c.ticketCategoryId ?? "", closedCategoryId: c.closedCategoryId ?? "",
     }));
 
     return (
