@@ -1,7 +1,6 @@
 /**
- * Creates a PayPal Product and Billing Plan for FrostPanel Premium ($5/month).
+ * Creates a PayPal Product and Billing Plan for FrostPanel Premium ($0.10/month).
  * Run with: pnpm --filter @workspace/scripts exec tsx src/seed-paypal-plans.ts
- * Set PAYPAL_PLAN_ID env var to the plan ID printed by this script.
  */
 
 const PAYPAL_BASE_URL =
@@ -20,16 +19,26 @@ async function getAccessToken(): Promise<string> {
     body: 'grant_type=client_credentials',
   });
   const data = await res.json() as any;
+  if (!data.access_token) {
+    console.error('Token response:', JSON.stringify(data, null, 2));
+    throw new Error('Failed to get access token');
+  }
   return data.access_token;
 }
 
 async function paypalPost(path: string, body: object, token: string): Promise<any> {
   const res = await fetch(`${PAYPAL_BASE_URL}${path}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'PayPal-Request-Id': `frostpanel-${Date.now()}`,
+      Prefer: 'return=representation',
+    },
     body: JSON.stringify(body),
   });
-  return res.json();
+  const text = await res.text();
+  try { return JSON.parse(text); } catch { return { _raw: text }; }
 }
 
 async function paypalGet(path: string, token: string): Promise<any> {
@@ -41,12 +50,13 @@ async function paypalGet(path: string, token: string): Promise<any> {
 
 async function main() {
   console.log('Using PayPal sandbox:', process.env.PAYPAL_SANDBOX !== 'false');
+  console.log('Base URL:', PAYPAL_BASE_URL);
 
   const token = await getAccessToken();
   console.log('Access token obtained.');
 
-  // List existing plans to avoid duplicates
-  const existingPlans = await paypalGet('/v1/billing/plans?page_size=20', token) as any;
+  // Check if a plan already exists with this name
+  const existingPlans = await paypalGet('/v1/billing/plans?page_size=20&status=ACTIVE', token) as any;
   const existing = (existingPlans.plans ?? []).find((p: any) => p.name === 'FrostPanel Premium Monthly');
   if (existing) {
     console.log('Plan already exists:', existing.id);
@@ -55,27 +65,31 @@ async function main() {
   }
 
   // 1. Create product
-  const product = await paypalPost('/v1/catalogs/products', {
+  const productBody = {
     name:        'FrostPanel Premium',
-    description: 'Full access to all FrostPanel features. Unlimited panels, tickets, and custom styling.',
+    description: 'Full access to all FrostPanel features.',
     type:        'SERVICE',
     category:    'SOFTWARE',
-  }, token) as any;
-  console.log('Created product:', product.id);
+  };
+  const product = await paypalPost('/v1/catalogs/products', productBody, token);
+  console.log('Product response:', JSON.stringify(product, null, 2));
+
+  const productId = product.id;
+  if (!productId) throw new Error('Failed to create product — see response above');
 
   // 2. Create billing plan
-  const plan = await paypalPost('/v1/billing/plans', {
-    product_id:   product.id,
+  const planBody = {
+    product_id:   productId,
     name:         'FrostPanel Premium Monthly',
-    description:  'FrostPanel Premium subscription — $5/month',
+    description:  'FrostPanel Premium — $0.10/month',
     status:       'ACTIVE',
     billing_cycles: [
       {
-        frequency:     { interval_unit: 'MONTH', interval_count: 1 },
-        tenure_type:   'REGULAR',
-        sequence:      1,
-        total_cycles:  0,
-        pricing_scheme: { fixed_price: { value: '5', currency_code: 'USD' } },
+        frequency:       { interval_unit: 'MONTH', interval_count: 1 },
+        tenure_type:     'REGULAR',
+        sequence:        1,
+        total_cycles:    0,
+        pricing_scheme:  { fixed_price: { value: '0.10', currency_code: 'USD' } },
       },
     ],
     payment_preferences: {
@@ -84,10 +98,15 @@ async function main() {
       setup_fee_failure_action:  'CONTINUE',
       payment_failure_threshold: 3,
     },
-  }, token) as any;
+  };
+  const plan = await paypalPost('/v1/billing/plans', planBody, token);
+  console.log('Plan response:', JSON.stringify(plan, null, 2));
 
-  console.log('Created plan:', plan.id, '— $5/month');
-  console.log('\nSet this env var:\nPAYPAL_PLAN_ID=' + plan.id);
+  const planId = plan.id;
+  if (!planId) throw new Error('Failed to create plan — see response above');
+
+  console.log('\nCreated plan:', planId, '— $0.10/month');
+  console.log('\nSet this env var:\nPAYPAL_PLAN_ID=' + planId);
 }
 
 main().catch((err) => {
