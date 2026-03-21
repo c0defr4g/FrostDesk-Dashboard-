@@ -25,6 +25,7 @@ export const guildSettingsTable = pgTable("guild_settings", {
   welcomeMessage: text("welcome_message").notNull().default("Welcome to your ticket! Support staff will be with you shortly."),
   closedCategoryId: text("closed_category_id"),
   buttonStyles: json("button_styles").$type<ButtonStylesMap>(),
+  embedColor: text("embed_color"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

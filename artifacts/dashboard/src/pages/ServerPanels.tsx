@@ -528,12 +528,58 @@ const TS_BTN_META: Record<TSBtnKey, { heading: string; desc: string; defaultEmoj
   unclaim: { heading: "Unclaim",        desc: "Unclaim button shown after a ticket is claimed",    defaultEmoji: "↩",  defaultLabel: "Unclaim",       defaultMessage: "has released the claim on this ticket." },
 };
 type TSStyleKey = "primary" | "success" | "danger" | "secondary";
-const TS_STYLE_OPTIONS: { value: TSStyleKey; label: string; cls: string }[] = [
-  { value: "primary",   label: "Blurple (Primary)",  cls: "text-[#5865f2]" },
-  { value: "success",   label: "Green (Success)",     cls: "text-[#57f287]" },
-  { value: "danger",    label: "Red (Danger)",        cls: "text-[#ed4245]" },
-  { value: "secondary", label: "Grey (Secondary)",    cls: "text-white/50"  },
+const TS_STYLE_OPTIONS: { value: TSStyleKey; label: string; cls: string; dot: string }[] = [
+  { value: "primary",   label: "Blue (Primary)",  cls: "text-[#5865f2]", dot: "bg-[#5865f2]" },
+  { value: "success",   label: "Green (Success)", cls: "text-[#57f287]", dot: "bg-[#57f287]" },
+  { value: "danger",    label: "Red (Danger)",    cls: "text-[#ed4245]", dot: "bg-[#ed4245]" },
+  { value: "secondary", label: "Grey (Secondary)",cls: "text-white/50",  dot: "bg-white/30"  },
 ];
+
+/* ── Custom colour-aware style selector ─────────────────────────────────── */
+function StyleSelect({ value, onChange }: { value: TSStyleKey; onChange: (v: TSStyleKey) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref             = useRef<HTMLDivElement>(null);
+  const opt             = TS_STYLE_OPTIONS.find(o => o.value === value) ?? TS_STYLE_OPTIONS[3]!;
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative flex-1">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="w-full h-9 px-2.5 flex items-center gap-2 rounded-lg bg-[#12121a] border border-white/10 text-xs font-medium text-white hover:border-white/20 focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+      >
+        <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} />
+        <span className={`flex-1 text-left ${opt.cls}`}>{opt.label}</span>
+        <ChevronDown className="w-3 h-3 text-white/40 shrink-0" />
+      </button>
+      {open && (
+        <div className="absolute z-50 top-full mt-1 left-0 right-0 rounded-lg bg-[#12121a] border border-white/10 shadow-xl overflow-hidden">
+          {TS_STYLE_OPTIONS.map(o => (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => { onChange(o.value); setOpen(false); }}
+              className={`w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium hover:bg-white/5 transition ${o.value === value ? "bg-white/[0.07]" : ""}`}
+            >
+              <span className={`w-2 h-2 rounded-full shrink-0 ${o.dot}`} />
+              <span className={o.cls}>{o.label}</span>
+              {o.value === value && <Check className="w-3 h-3 ml-auto text-primary shrink-0" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 type TSButtonStylesForm = Record<TSBtnKey, { emoji: string; style: TSStyleKey; label: string; message: string }>;
 
 function defaultTSButtonStyles(): TSButtonStylesForm {
@@ -604,6 +650,7 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
     ticketNameFormat:    "ticket-{number}",
     welcomeMessage:      "",
     buttonStyles:        defaultTSButtonStyles(),
+    embedColor:          "#5865f2",
   });
 
   useEffect(() => {
@@ -627,6 +674,7 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
         ticketNameFormat:    settings.ticketNameFormat,
         welcomeMessage:      settings.welcomeMessage ?? "",
         buttonStyles:        merged,
+        embedColor:          (settings as any).embedColor ?? "#5865f2",
       });
     }
   }, [settings]);
@@ -676,6 +724,32 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
               onChange={e => setForm(f => ({ ...f, welcomeMessage: e.target.value }))}
               placeholder="Welcome! Support will be with you shortly."
               className="px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition w-52 resize-none" />
+          </SettingRow>
+          <SettingRow label="Embed Colour" description="Left-bar colour used on all ticket embeds.">
+            <div className="flex items-center gap-2">
+              <label
+                className="relative w-9 h-9 rounded-lg overflow-hidden border border-white/10 cursor-pointer hover:border-white/25 transition shrink-0"
+                style={{ backgroundColor: form.embedColor }}
+              >
+                <input
+                  type="color"
+                  value={form.embedColor}
+                  onChange={e => setForm(f => ({ ...f, embedColor: e.target.value }))}
+                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                />
+              </label>
+              <input
+                type="text"
+                value={form.embedColor}
+                onChange={e => {
+                  const v = e.target.value;
+                  if (/^#[0-9a-fA-F]{0,6}$/.test(v)) setForm(f => ({ ...f, embedColor: v }));
+                }}
+                maxLength={7}
+                className={`${settingInputCls} w-28 font-mono uppercase`}
+                placeholder="#5865F2"
+              />
+            </div>
           </SettingRow>
         </SettingCard>
 
@@ -731,15 +805,10 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
                       title="Emoji (optional)"
                       className="w-12 h-9 px-1 text-center rounded-lg bg-background border border-white/8 text-base text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
                     />
-                    <select
+                    <StyleSelect
                       value={val.style}
-                      onChange={e => update("style", e.target.value)}
-                      className={`flex-1 h-9 px-2 rounded-lg bg-background border border-white/8 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 transition ${styleOpt.cls}`}
-                    >
-                      {TS_STYLE_OPTIONS.map(o => (
-                        <option key={o.value} value={o.value} className="text-white bg-[#0d0d14]">{o.label}</option>
-                      ))}
-                    </select>
+                      onChange={v => update("style", v)}
+                    />
                   </div>
                 </div>
 

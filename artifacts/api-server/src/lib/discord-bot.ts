@@ -107,6 +107,12 @@ async function getGuildSettings(guildId: string) {
   return settings ?? null;
 }
 
+function embedColor(settings: Awaited<ReturnType<typeof getGuildSettings>>, fallback = 0x7c3aed): number {
+  const hex = settings?.embedColor;
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return fallback;
+  return parseInt(hex.slice(1), 16);
+}
+
 type MemberLike = {
   roles: { cache: Map<string, unknown> };
   permissions: { has: (perm: bigint) => boolean };
@@ -296,14 +302,14 @@ async function openCategoryTicket(
     })
     .returning();
 
-  // Welcome embed — green
+  // Welcome embed
   const welcomeEmbed = new EmbedBuilder()
     .setTitle(`${cat.label} — Ticket #${ticketNumber}`)
     .setDescription(
       settings?.welcomeMessage ??
         "Welcome! A staff member will be with you shortly.\nPlease describe your issue in detail."
     )
-    .setColor(0x57f287)
+    .setColor(embedColor(settings, 0x57f287))
     .addFields(
       { name: "Category", value: cat.label, inline: true },
       { name: "User", value: `<@${userId}>`, inline: true },
@@ -407,7 +413,7 @@ async function openCustomTicket(
   const welcomeEmbed = new EmbedBuilder()
     .setTitle(`${cfg.label} — Ticket #${ticketNumber}`)
     .setDescription(cfg.welcomeMessage ?? "Welcome! A staff member will be with you shortly.\nPlease describe your issue in detail.")
-    .setColor(0x7c3aed)
+    .setColor(embedColor(settings))
     .setTimestamp();
 
   if (cfg.welcomeImageUrl) welcomeEmbed.setImage(cfg.welcomeImageUrl);

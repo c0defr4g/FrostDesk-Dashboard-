@@ -76,6 +76,7 @@ router.get("/:guildId/settings", async (req: Request, res: Response) => {
     ticketNameFormat: settings.ticketNameFormat,
     welcomeMessage: settings.welcomeMessage,
     buttonStyles: settings.buttonStyles ?? null,
+    embedColor: settings.embedColor ?? null,
   });
 });
 
@@ -100,6 +101,7 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
   if (body.ticketNameFormat !== undefined) updateData.ticketNameFormat = body.ticketNameFormat;
   if (body.welcomeMessage   !== undefined) updateData.welcomeMessage  = body.welcomeMessage;
   if (body.buttonStyles     !== undefined) updateData.buttonStyles    = body.buttonStyles;
+  if (body.embedColor       !== undefined) updateData.embedColor      = body.embedColor;
 
   let result;
   if (existing) {
@@ -129,6 +131,7 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
     ticketNameFormat: result.ticketNameFormat,
     welcomeMessage: result.welcomeMessage,
     buttonStyles:   result.buttonStyles ?? null,
+    embedColor:     result.embedColor   ?? null,
   });
 });
 
