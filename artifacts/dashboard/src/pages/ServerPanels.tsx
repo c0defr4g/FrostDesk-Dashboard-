@@ -6,14 +6,15 @@ import {
   useDeletePanel,
   getGetGuildPanelsQueryKey,
   useGetGuildChannels,
+  useGetGuildRoles,
   useGetGuildSettings,
   useUpdateGuildSettings,
   getGetGuildSettingsQueryKey,
 } from "@workspace/api-client-react";
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash } from "lucide-react";
+import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash, Check, ChevronDown, ShieldCheck } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -62,8 +63,79 @@ const defaultForm = () => ({
   embedThumbnailUrl: "",
   footerText:        "",
   allowUserDelete:   false,
+  staffRoleIds:      [] as string[],
   buttons:           [newButton()] as PanelButton[],
 });
+
+/* ── Role multi-select ──────────────────────────────────────────────────────  */
+function RoleMultiSelect({
+  roles, value, onChange,
+}: {
+  roles: Array<{ id: string; name: string; color: number }>;
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const toggle = (id: string) =>
+    onChange(value.includes(id) ? value.filter(r => r !== id) : [...value, id]);
+
+  const selected = roles.filter(r => value.includes(r.id));
+
+  return (
+    <div ref={ref} className="relative">
+      {selected.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-2">
+          {selected.map(r => (
+            <span key={r.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/20 text-primary text-[11px] font-medium">
+              {r.name}
+              <button type="button" onClick={() => toggle(r.id)} className="hover:text-white transition-colors">
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm flex items-center justify-between hover:border-white/20 transition-colors">
+        <span className={selected.length ? "text-white" : "text-muted-foreground"}>
+          {selected.length ? `${selected.length} role${selected.length > 1 ? "s" : ""} selected` : "Select roles…"}
+        </span>
+        <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 right-0 mt-1 z-50 bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl max-h-52 overflow-y-auto">
+          {roles.length === 0 && (
+            <p className="px-3 py-3 text-xs text-muted-foreground text-center">No roles found</p>
+          )}
+          {roles.map(r => {
+            const hex = r.color ? `#${r.color.toString(16).padStart(6, "0")}` : "#99aab5";
+            const checked = value.includes(r.id);
+            return (
+              <button key={r.id} type="button" onClick={() => toggle(r.id)}
+                className="w-full flex items-center gap-2.5 px-3 py-2 hover:bg-white/5 text-sm transition-colors">
+                <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${checked ? "bg-primary border-primary" : "border-white/20"}`}>
+                  {checked && <Check className="w-2.5 h-2.5 text-white" />}
+                </div>
+                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: hex }} />
+                <span className="text-white truncate">{r.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /* ── Discord embed preview ──────────────────────────────────────────────────  */
 function EmbedPreview({
@@ -227,7 +299,7 @@ function ButtonEditor({
 
 /* ── Panel form modal ───────────────────────────────────────────────────────  */
 function PanelFormModal({
-  title, form, setForm, onCancel, onSubmit, isPending, submitLabel, categories,
+  title, form, setForm, onCancel, onSubmit, isPending, submitLabel, categories, roles,
 }: {
   title: string;
   form: ReturnType<typeof defaultForm>;
@@ -237,6 +309,7 @@ function PanelFormModal({
   isPending: boolean;
   submitLabel: string;
   categories: Array<{ id: string; name: string }>;
+  roles: Array<{ id: string; name: string; color: number }>;
 }) {
   const inputCls = "w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
 
@@ -327,6 +400,20 @@ function PanelFormModal({
                   placeholder="FrostPanel • Support System" className={inputCls} />
               </div>
             </div>
+          </div>
+
+          {/* ── Staff Roles ── */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+              <p className="text-[10px] uppercase tracking-widest font-semibold text-muted-foreground/60">Staff Roles</p>
+            </div>
+            <p className="text-xs text-muted-foreground mb-2">Roles that can view, claim, close, and manage tickets created through this panel.</p>
+            <RoleMultiSelect
+              roles={roles}
+              value={form.staffRoleIds}
+              onChange={v => setForm(f => ({ ...f, staffRoleIds: v }))}
+            />
           </div>
 
           {/* ── Buttons ── */}
@@ -546,15 +633,6 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
           <SettingRow label="Transcript Channel" description="HTML transcripts are posted here when a ticket is closed.">
             <ChannelSelect channels={textChannels} value={form.transcriptChannelId} onChange={v => setForm(f => ({ ...f, transcriptChannelId: v }))} />
           </SettingRow>
-          <SettingRow label="Closed Ticket Category" description="Closed tickets are moved to this Discord category.">
-            <select
-              value={form.closedCategoryId ?? "none"}
-              onChange={e => setForm(f => ({ ...f, closedCategoryId: e.target.value === "none" ? null : e.target.value }))}
-              className={`${settingInputCls} max-w-[200px] w-full`}>
-              <option value="none">None</option>
-              {categoryChannels.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </SettingRow>
         </SettingCard>
 
         {/* Permissions info */}
@@ -605,10 +683,13 @@ export function ServerPanels() {
 
   const { data: panels, isLoading } = useGetGuildPanels(guildId || "", { query: { enabled: !!guildId } });
   const { data: channels }          = useGetGuildChannels(guildId || "", { query: { enabled: !!guildId } });
+  const { data: rolesData }         = useGetGuildRoles(guildId || "", { query: { enabled: !!guildId } });
   const createPanel = useCreatePanel();
   const deletePanel = useDeletePanel();
 
   if (!guildId) return null;
+
+  const roles = (Array.isArray(rolesData) ? rolesData : []) as Array<{ id: string; name: string; color: number }>;
 
   /* ── helpers to convert between form buttons and DB buttonConfigs ── */
   const formBtnsToConfigs = (buttons: PanelButton[]) =>
@@ -649,6 +730,7 @@ export function ServerPanels() {
         embedThumbnailUrl: createForm.embedThumbnailUrl || null,
         footerText:        createForm.footerText        || null,
         allowUserDelete:   createForm.allowUserDelete,
+        staffRoleIds:      createForm.staffRoleIds,
         buttonConfigs:     formBtnsToConfigs(createForm.buttons) as any,
       } as any,
     }, {
@@ -677,6 +759,7 @@ export function ServerPanels() {
       embedThumbnailUrl: panel.embedThumbnailUrl ?? "",
       footerText:        panel.footerText        ?? "",
       allowUserDelete:   panel.allowUserDelete   ?? false,
+      staffRoleIds:      panel.staffRoleIds      ?? [],
       buttons:           configs,
     });
     setEditPanel(panel);
@@ -700,6 +783,7 @@ export function ServerPanels() {
           embedThumbnailUrl: editForm.embedThumbnailUrl || null,
           footerText:        editForm.footerText        || null,
           allowUserDelete:   editForm.allowUserDelete,
+          staffRoleIds:      editForm.staffRoleIds,
           buttonConfigs:     formBtnsToConfigs(editForm.buttons),
         }),
       });
@@ -844,18 +928,11 @@ export function ServerPanels() {
       {activeTab === "panels" && <>
 
       {/* How it works */}
-      <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4 mb-6 grid grid-cols-3 gap-4 text-center">
-        {[
-          { icon: "🎨", label: "Design", desc: "Set the embed, add up to 5 buttons — each with its own name, color, message and image." },
-          { icon: "📤", label: "Send", desc: "Choose a Discord channel and post the panel embed with a single click." },
-          { icon: "🎫", label: "Open Tickets", desc: "Users click a button to instantly open a ticket of that type." },
-        ].map(s => (
-          <div key={s.label}>
-            <div className="text-2xl mb-1">{s.icon}</div>
-            <p className="text-xs font-semibold text-white mb-1">{s.label}</p>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">{s.desc}</p>
-          </div>
-        ))}
+      <div className="rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3 mb-6 flex items-center gap-3">
+        <LayoutTemplate className="w-4 h-4 text-primary shrink-0" />
+        <p className="text-xs text-muted-foreground leading-relaxed">
+          Design your embed, add up to 5 buttons, then post the panel to a Discord channel. Users click a button to instantly open a ticket of that type.
+        </p>
       </div>
 
       {/* Panel grid */}
@@ -892,6 +969,7 @@ export function ServerPanels() {
           isPending={createPanel.isPending}
           submitLabel="Create Panel"
           categories={discordCategories}
+          roles={roles}
         />
       )}
 
@@ -906,6 +984,7 @@ export function ServerPanels() {
           isPending={isSavingEdit}
           submitLabel="Save Changes"
           categories={discordCategories}
+          roles={roles}
         />
       )}
 
