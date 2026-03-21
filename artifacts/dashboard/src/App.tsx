@@ -4,14 +4,14 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 
-import { Landing } from "@/pages/Landing";
-import { Servers } from "@/pages/Servers";
+import { Landing }         from "@/pages/Landing";
+import { Servers }         from "@/pages/Servers";
 import { ServerDashboard } from "@/pages/ServerDashboard";
-import { ServerPanels } from "@/pages/ServerPanels";
-import { ServerSettings } from "@/pages/ServerSettings";
-import { ServerTickets } from "@/pages/ServerTickets";
+import { ServerPanels }    from "@/pages/ServerPanels";
+import { ServerTickets }   from "@/pages/ServerTickets";
 import { ServerTranscripts } from "@/pages/ServerTranscripts";
-import { TicketDetails } from "@/pages/TicketDetails";
+import { TicketDetails }   from "@/pages/TicketDetails";
+import { Account }         from "@/pages/Account";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,14 +25,14 @@ const queryClient = new QueryClient({
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Landing} />
-      <Route path="/servers" component={Servers} />
-      <Route path="/servers/:guildId" component={ServerDashboard} />
-      <Route path="/servers/:guildId/panels" component={ServerPanels} />
-      <Route path="/servers/:guildId/settings" component={ServerSettings} />
-      <Route path="/servers/:guildId/tickets" component={ServerTickets} />
-      <Route path="/servers/:guildId/tickets/:ticketId" component={TicketDetails} />
-      <Route path="/servers/:guildId/transcripts" component={ServerTranscripts} />
+      <Route path="/"                                           component={Landing}          />
+      <Route path="/servers"                                    component={Servers}          />
+      <Route path="/servers/:guildId"                           component={ServerDashboard}  />
+      <Route path="/servers/:guildId/panels"                    component={ServerPanels}     />
+      <Route path="/servers/:guildId/tickets"                   component={ServerTickets}    />
+      <Route path="/servers/:guildId/tickets/:ticketId"         component={TicketDetails}    />
+      <Route path="/servers/:guildId/transcripts"               component={ServerTranscripts}/>
+      <Route path="/servers/:guildId/account"                   component={Account}          />
       <Route component={NotFound} />
     </Switch>
   );

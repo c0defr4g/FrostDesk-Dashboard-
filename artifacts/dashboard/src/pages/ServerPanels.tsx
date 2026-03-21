@@ -6,11 +6,15 @@ import {
   useDeletePanel,
   getGetGuildPanelsQueryKey,
   useGetGuildChannels,
+  useGetGuildSettings,
+  useUpdateGuildSettings,
+  getGetGuildSettingsQueryKey,
 } from "@workspace/api-client-react";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon } from "lucide-react";
+import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -372,6 +376,167 @@ function PanelFormModal({
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
+   Ticket Settings Tab
+══════════════════════════════════════════════════════════════════════════════ */
+const settingInputCls = "h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
+
+function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex-1 min-w-0">
+        <p className="text-sm text-white font-medium">{label}</p>
+        {description && <p className="text-xs text-muted-foreground mt-0.5">{description}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function SettingCard({ icon: Icon, title, description, children }: { icon: any; title: string; description: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl border border-white/8 bg-card overflow-hidden">
+      <div className="flex items-start gap-3 px-5 py-4 border-b border-white/[0.05]">
+        <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+          <Icon className="w-4 h-4 text-primary" />
+        </div>
+        <div>
+          <h2 className="font-semibold text-white text-sm">{title}</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+        </div>
+      </div>
+      <div className="p-5 space-y-5">{children}</div>
+    </div>
+  );
+}
+
+function ChannelSelect({ channels, value, onChange }: { channels: any[]; value: string | null; onChange: (v: string | null) => void }) {
+  return (
+    <select
+      value={value ?? "none"}
+      onChange={e => onChange(e.target.value === "none" ? null : e.target.value)}
+      className={`${settingInputCls} max-w-[200px] w-full`}
+    >
+      <option value="none">None</option>
+      {channels.map((c: any) => <option key={c.id} value={c.id}>#{c.name}</option>)}
+    </select>
+  );
+}
+
+function TicketSettingsTab({ guildId }: { guildId: string }) {
+  const queryClient    = useQueryClient();
+  const { toast }      = useToast();
+
+  const { data: settings, isLoading } = useGetGuildSettings(guildId, { query: { enabled: true } });
+  const { data: channels }            = useGetGuildChannels(guildId,  { query: { enabled: true } });
+  const updateSettings = useUpdateGuildSettings();
+
+  const [form, setForm] = useState({
+    logChannelId:        null as string | null,
+    transcriptChannelId: null as string | null,
+    maxOpenTickets:      1,
+    allowUserClose:      true,
+    ticketNameFormat:    "ticket-{number}",
+    welcomeMessage:      "",
+  });
+
+  useEffect(() => {
+    if (settings) {
+      setForm({
+        logChannelId:        settings.logChannelId        ?? null,
+        transcriptChannelId: settings.transcriptChannelId ?? null,
+        maxOpenTickets:      settings.maxOpenTickets,
+        allowUserClose:      settings.allowUserClose,
+        ticketNameFormat:    settings.ticketNameFormat,
+        welcomeMessage:      settings.welcomeMessage ?? "",
+      });
+    }
+  }, [settings]);
+
+  const save = () => {
+    updateSettings.mutate({ guildId, data: form as any }, {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: getGetGuildSettingsQueryKey(guildId) });
+        toast({ title: "Settings saved", description: "Ticket settings updated." });
+      },
+      onError: () => toast({ title: "Error", description: "Failed to save settings.", variant: "destructive" }),
+    });
+  };
+
+  const textChannels = (channels as any)?.text ?? [];
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        {[1,2,3].map(i => <div key={i} className="h-40 bg-white/5 rounded-xl" />)}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        {/* General */}
+        <SettingCard icon={Settings2} title="General" description="Basic ticket behaviour and display preferences.">
+          <SettingRow label="Ticket Name Format" description="Use {number} for the ticket ID.">
+            <input value={form.ticketNameFormat}
+              onChange={e => setForm(f => ({ ...f, ticketNameFormat: e.target.value }))}
+              className={`${settingInputCls} w-44`} />
+          </SettingRow>
+          <SettingRow label="Max Open Tickets per User">
+            <input type="number" min={1} max={20} value={form.maxOpenTickets}
+              onChange={e => setForm(f => ({ ...f, maxOpenTickets: parseInt(e.target.value) || 1 }))}
+              className={`${settingInputCls} w-24`} />
+          </SettingRow>
+          <SettingRow label="Allow Members to Close" description="Users can close their own tickets.">
+            <Switch checked={form.allowUserClose} onCheckedChange={v => setForm(f => ({ ...f, allowUserClose: v }))} />
+          </SettingRow>
+          <SettingRow label="Default Welcome Message">
+            <textarea rows={2} value={form.welcomeMessage}
+              onChange={e => setForm(f => ({ ...f, welcomeMessage: e.target.value }))}
+              placeholder="Welcome! Support will be with you shortly."
+              className="px-3 py-2 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition w-52 resize-none" />
+          </SettingRow>
+        </SettingCard>
+
+        {/* Logs */}
+        <SettingCard icon={ScrollText} title="Logs & Transcripts" description="Where the bot posts logs and ticket transcripts.">
+          <SettingRow label="Action Log Channel" description="Ticket opens, closes, and claims are logged here.">
+            <ChannelSelect channels={textChannels} value={form.logChannelId} onChange={v => setForm(f => ({ ...f, logChannelId: v }))} />
+          </SettingRow>
+          <SettingRow label="Transcript Channel" description="HTML transcripts are posted here when a ticket is closed.">
+            <ChannelSelect channels={textChannels} value={form.transcriptChannelId} onChange={v => setForm(f => ({ ...f, transcriptChannelId: v }))} />
+          </SettingRow>
+        </SettingCard>
+
+        {/* Permissions info */}
+        <SettingCard icon={Hash} title="Roles & Permissions" description="Staff access and permissions for tickets.">
+          <div className="rounded-lg border border-white/8 bg-background p-4 text-sm">
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Members of <strong className="text-white">staff roles</strong> and <strong className="text-white">admin roles</strong> can claim, close, reopen, and delete any ticket.
+            </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              <span className="text-primary font-medium">Note:</span> Users with the <strong className="text-white">Administrator</strong> Discord permission always have full access.
+            </p>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Role configuration is managed through the bot's server settings.
+            </p>
+          </div>
+        </SettingCard>
+
+      </div>
+
+      <div className="flex justify-end">
+        <button onClick={save} disabled={updateSettings.isPending}
+          className="px-6 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors disabled:opacity-60 shadow shadow-primary/20">
+          {updateSettings.isPending ? "Saving…" : "Save Settings"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
    Main Page
 ══════════════════════════════════════════════════════════════════════════════ */
 export function ServerPanels() {
@@ -379,6 +544,7 @@ export function ServerPanels() {
   const queryClient   = useQueryClient();
   const { toast }     = useToast();
 
+  const [activeTab, setActiveTab]           = useState<"panels" | "settings">("panels");
   const [showCreate, setShowCreate]         = useState(false);
   const [editPanel, setEditPanel]           = useState<any | null>(null);
   const [sendModalPanel, setSendModalPanel] = useState<any | null>(null);
@@ -584,17 +750,44 @@ export function ServerPanels() {
 
   return (
     <ServerLayout guildId={guildId}>
-      {/* Header */}
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-white mb-1">Ticket Panels</h1>
-          <p className="text-muted-foreground text-sm">Build fully custom ticket panels with per-button messages and images. Send them to any channel.</p>
+      {/* Page header + tab switcher */}
+      <div className="mb-6">
+        <div className="flex items-start justify-between gap-4 mb-5">
+          <div>
+            <h1 className="text-2xl font-bold text-white mb-1">Panels</h1>
+            <p className="text-muted-foreground text-sm">Build custom ticket panels and configure ticket behaviour.</p>
+          </div>
+          {activeTab === "panels" && (
+            <button onClick={() => { setCreateForm(defaultForm); setShowCreate(true); }}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors shadow shadow-primary/20 whitespace-nowrap">
+              <Plus className="w-4 h-4" /> New Panel
+            </button>
+          )}
         </div>
-        <button onClick={() => { setCreateForm(defaultForm); setShowCreate(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary/85 transition-colors shadow shadow-primary/20 whitespace-nowrap">
-          <Plus className="w-4 h-4" /> New Panel
-        </button>
+
+        {/* Tabs */}
+        <div className="flex gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/8 w-fit">
+          {[
+            { key: "panels",   label: "Ticket Panels" },
+            { key: "settings", label: "Ticket Settings" },
+          ].map(tab => (
+            <button key={tab.key} onClick={() => setActiveTab(tab.key as any)}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                activeTab === tab.key
+                  ? "bg-primary text-white shadow shadow-primary/20"
+                  : "text-muted-foreground hover:text-white"
+              }`}>
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {/* ── Ticket Settings tab ── */}
+      {activeTab === "settings" && <TicketSettingsTab guildId={guildId} />}
+
+      {/* ── Panels tab ── */}
+      {activeTab === "panels" && <>
 
       {/* How it works */}
       <div className="rounded-xl border border-white/8 bg-white/[0.02] p-4 mb-6 grid grid-cols-3 gap-4 text-center">
@@ -693,6 +886,8 @@ export function ServerPanels() {
           </div>
         </div>
       )}
+      </>}
+
     </ServerLayout>
   );
 }

@@ -1,8 +1,7 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Ticket, Settings, SquareStack, FileText, ChevronLeft, Menu } from "lucide-react";
+import { LayoutDashboard, Ticket, SquareStack, FileText, UserCircle2, Menu } from "lucide-react";
 import { useGetMe } from "@workspace/api-client-react";
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 
 interface AppSidebarProps {
   guildId: string;
@@ -11,11 +10,11 @@ interface AppSidebarProps {
 }
 
 const navItems = (guildId: string) => [
-  { title: "Dashboard", url: `/servers/${guildId}`, icon: LayoutDashboard },
-  { title: "Tickets",   url: `/servers/${guildId}/tickets`,    icon: Ticket },
-  { title: "Panels",    url: `/servers/${guildId}/panels`,     icon: SquareStack },
-  { title: "Transcripts",url: `/servers/${guildId}/transcripts`,icon: FileText },
-  { title: "Settings",  url: `/servers/${guildId}/settings`,   icon: Settings },
+  { title: "Dashboard",  url: `/servers/${guildId}`,              icon: LayoutDashboard },
+  { title: "Tickets",    url: `/servers/${guildId}/tickets`,       icon: Ticket         },
+  { title: "Panels",     url: `/servers/${guildId}/panels`,        icon: SquareStack    },
+  { title: "Transcripts",url: `/servers/${guildId}/transcripts`,   icon: FileText       },
+  { title: "Account",    url: `/servers/${guildId}/account`,       icon: UserCircle2    },
 ];
 
 function SidebarContent({ guildId, guildName, guildIcon }: AppSidebarProps) {
