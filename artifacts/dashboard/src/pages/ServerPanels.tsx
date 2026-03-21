@@ -14,7 +14,7 @@ import {
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash, Check, ChevronDown, ShieldCheck } from "lucide-react";
+import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash, Check, ChevronDown, ShieldCheck, Sliders } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -515,6 +515,36 @@ function PanelFormModal({
 ══════════════════════════════════════════════════════════════════════════════ */
 const settingInputCls = "h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
 
+/* ── Button Styles constants ──────────────────────────────────────────────── */
+const TS_BTN_KEYS = ["close", "confirm", "cancel", "reopen", "delete", "claim", "unclaim"] as const;
+type TSBtnKey = typeof TS_BTN_KEYS[number];
+const TS_BTN_META: Record<TSBtnKey, { heading: string; desc: string; defaultEmoji: string; defaultLabel: string; defaultMessage: string }> = {
+  close:   { heading: "Close",         desc: "Close button on the welcome embed",                 defaultEmoji: "🔒", defaultLabel: "Close",         defaultMessage: "Are you sure you want to close this ticket? A transcript will be saved." },
+  confirm: { heading: "Confirm Close",  desc: "Confirm button on the close confirmation prompt",   defaultEmoji: "✅", defaultLabel: "Confirm Close", defaultMessage: "" },
+  cancel:  { heading: "Cancel Close",   desc: "Cancel button on the close confirmation prompt",    defaultEmoji: "❌", defaultLabel: "Cancel",        defaultMessage: "" },
+  reopen:  { heading: "Reopen",         desc: "Reopen button shown after a ticket is closed",      defaultEmoji: "🔓", defaultLabel: "Reopen",        defaultMessage: "The ticket has been reopened. Staff will continue to assist you." },
+  delete:  { heading: "Delete",         desc: "Permanently delete the ticket channel",             defaultEmoji: "🗑️", defaultLabel: "Delete",       defaultMessage: "Deleting ticket in 5 seconds…" },
+  claim:   { heading: "Claim",          desc: "Claim button (panel claim toggle must be enabled)", defaultEmoji: "👤", defaultLabel: "Claim",         defaultMessage: "is now handling this ticket." },
+  unclaim: { heading: "Unclaim",        desc: "Unclaim button shown after a ticket is claimed",    defaultEmoji: "↩",  defaultLabel: "Unclaim",       defaultMessage: "has released the claim on this ticket." },
+};
+type TSStyleKey = "primary" | "success" | "danger" | "secondary";
+const TS_STYLE_OPTIONS: { value: TSStyleKey; label: string; cls: string }[] = [
+  { value: "primary",   label: "Blurple (Primary)",  cls: "text-[#5865f2]" },
+  { value: "success",   label: "Green (Success)",     cls: "text-[#57f287]" },
+  { value: "danger",    label: "Red (Danger)",        cls: "text-[#ed4245]" },
+  { value: "secondary", label: "Grey (Secondary)",    cls: "text-white/50"  },
+];
+type TSButtonStylesForm = Record<TSBtnKey, { emoji: string; style: TSStyleKey; label: string; message: string }>;
+
+function defaultTSButtonStyles(): TSButtonStylesForm {
+  return Object.fromEntries(TS_BTN_KEYS.map(k => [k, {
+    emoji:   TS_BTN_META[k].defaultEmoji,
+    style:   "secondary" as TSStyleKey,
+    label:   TS_BTN_META[k].defaultLabel,
+    message: TS_BTN_META[k].defaultMessage,
+  }])) as TSButtonStylesForm;
+}
+
 function SettingRow({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4">
@@ -573,10 +603,21 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
     allowUserClose:      true,
     ticketNameFormat:    "ticket-{number}",
     welcomeMessage:      "",
+    buttonStyles:        defaultTSButtonStyles(),
   });
 
   useEffect(() => {
     if (settings) {
+      const saved = (settings as any).buttonStyles as Partial<TSButtonStylesForm> | null;
+      const merged = defaultTSButtonStyles();
+      if (saved) TS_BTN_KEYS.forEach(k => {
+        if (saved[k]) merged[k] = {
+          emoji:   saved[k]!.emoji   || merged[k].emoji,
+          style:   (saved[k]!.style  as TSStyleKey) || merged[k].style,
+          label:   saved[k]!.label   || merged[k].label,
+          message: saved[k]!.message !== undefined ? saved[k]!.message : merged[k].message,
+        };
+      });
       setForm({
         logChannelId:        (settings as any).logChannelId        ?? null,
         transcriptChannelId: (settings as any).transcriptChannelId ?? null,
@@ -585,6 +626,7 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
         allowUserClose:      settings.allowUserClose,
         ticketNameFormat:    settings.ticketNameFormat,
         welcomeMessage:      settings.welcomeMessage ?? "",
+        buttonStyles:        merged,
       });
     }
   }, [settings]);
@@ -656,13 +698,86 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
             <p className="mt-3 text-xs text-muted-foreground">
               <span className="text-primary font-medium">Note:</span> Users with the <strong className="text-white">Administrator</strong> Discord permission always have full access.
             </p>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Role configuration is managed through the bot's server settings.
-            </p>
           </div>
         </SettingCard>
 
       </div>
+
+      {/* ── Button Styles ──────────────────────────────────────────────────── */}
+      <SettingCard icon={Sliders} title="Button Styles" description="Customise the appearance and messages for every bot action button.">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
+          {TS_BTN_KEYS.map(key => {
+            const meta     = TS_BTN_META[key];
+            const val      = form.buttonStyles[key];
+            const styleOpt = TS_STYLE_OPTIONS.find(s => s.value === val.style) ?? TS_STYLE_OPTIONS[3]!;
+            const update   = (field: string, value: string) =>
+              setForm(f => ({ ...f, buttonStyles: { ...f.buttonStyles, [key]: { ...f.buttonStyles[key], [field]: value } } }));
+            return (
+              <div key={key} className="rounded-xl border border-white/8 bg-white/[0.025] p-4 space-y-3 flex flex-col">
+                {/* Heading */}
+                <div>
+                  <p className="text-sm font-semibold text-white">{meta.heading}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5 leading-relaxed">{meta.desc}</p>
+                </div>
+
+                {/* Appearance: emoji + color */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground/70">Appearance</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={val.emoji}
+                      onChange={e => update("emoji", e.target.value)}
+                      placeholder={meta.defaultEmoji}
+                      title="Emoji (optional)"
+                      className="w-12 h-9 px-1 text-center rounded-lg bg-background border border-white/8 text-base text-white focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                    />
+                    <select
+                      value={val.style}
+                      onChange={e => update("style", e.target.value)}
+                      className={`flex-1 h-9 px-2 rounded-lg bg-background border border-white/8 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary/40 transition ${styleOpt.cls}`}
+                    >
+                      {TS_STYLE_OPTIONS.map(o => (
+                        <option key={o.value} value={o.value} className="text-white bg-[#0d0d14]">{o.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Button Name */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground/70">Button Name</p>
+                  <input
+                    value={val.label}
+                    onChange={e => update("label", e.target.value)}
+                    placeholder={meta.defaultLabel}
+                    className="w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                  />
+                </div>
+
+                {/* Embed Message — skip for confirm/cancel/delete */}
+                {key !== "confirm" && key !== "cancel" && key !== "delete" && (
+                  <div className="space-y-1.5 flex-1 flex flex-col">
+                    <p className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground/70">Embed Message</p>
+                    <textarea
+                      value={val.message}
+                      onChange={e => update("message", e.target.value)}
+                      placeholder={meta.defaultMessage || "Leave blank for default"}
+                      rows={2}
+                      className="flex-1 w-full px-3 py-2 rounded-lg bg-background border border-white/8 text-xs text-white placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none"
+                    />
+                  </div>
+                )}
+
+                {/* Preview chip */}
+                <div className={`text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06] inline-flex items-center gap-1.5 self-start font-medium ${styleOpt.cls}`}>
+                  <span className="text-white/80">{val.emoji || meta.defaultEmoji}</span>
+                  <span>{val.label || meta.defaultLabel}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </SettingCard>
 
       <div className="flex justify-end">
         <button onClick={save} disabled={updateSettings.isPending}
