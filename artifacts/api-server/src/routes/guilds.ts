@@ -7,7 +7,7 @@ import {
   ticketPanelsTable,
   transcriptsTable,
 } from "@workspace/db";
-import { eq, count, and } from "drizzle-orm";
+import { eq, count, and, isNotNull } from "drizzle-orm";
 import { discordClient } from "../lib/discord-bot.js";
 import { requireAuth } from "../middlewares/auth.js";
 
@@ -168,10 +168,13 @@ router.get("/:guildId/stats", async (req: Request, res: Response) => {
   const [totalTranscripts] = await db.select({ count: count() }).from(transcriptsTable).where(eq(transcriptsTable.guildId, guildId));
   const [totalPanels] = await db.select({ count: count() }).from(ticketPanelsTable).where(eq(ticketPanelsTable.guildId, guildId));
 
+  const [claimedTickets] = await db.select({ count: count() }).from(ticketsTable).where(and(eq(ticketsTable.guildId, guildId), isNotNull(ticketsTable.claimedBy)));
+
   res.json({
     totalTickets: totalTickets?.count ?? 0,
     openTickets: openTickets?.count ?? 0,
     closedTickets: closedTickets?.count ?? 0,
+    claimedTickets: claimedTickets?.count ?? 0,
     totalTranscripts: totalTranscripts?.count ?? 0,
     totalPanels: totalPanels?.count ?? 0,
   });

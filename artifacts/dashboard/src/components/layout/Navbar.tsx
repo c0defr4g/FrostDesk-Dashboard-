@@ -1,69 +1,54 @@
 import { Link } from "wouter";
-import { LogOut, User as UserIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { LogOut, User as UserIcon, Server } from "lucide-react";
 import { useGetMe, useLogout } from "@workspace/api-client-react";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 export function Navbar() {
   const { data: user } = useGetMe({ query: { retry: false } });
   const logout = useLogout();
 
   const handleLogout = () => {
-    logout.mutate(undefined, {
-      onSuccess: () => {
-        window.location.href = "/";
-      }
-    });
+    logout.mutate(undefined, { onSuccess: () => { window.location.href = "/"; } });
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-white/5 bg-background/80 backdrop-blur-xl">
-      <div className="flex h-16 items-center px-6 md:px-8">
-        <Link href="/" className="flex items-center gap-3 transition-transform hover:scale-105 duration-300">
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-accent shadow-lg shadow-primary/20">
-            <img src={`${import.meta.env.BASE_URL}images/logo.png`} alt="FrostDesk Logo" className="h-6 w-6 object-contain" />
+    <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] bg-[#080a14]/90 backdrop-blur-xl">
+      <div className="flex h-14 items-center px-5 md:px-8 gap-4">
+        <Link href="/" className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/30">
+            <span className="text-primary font-black text-xs">FP</span>
           </div>
-          <span className="font-display text-xl font-bold tracking-tight text-white hidden sm:inline-block">
-            FrostDesk
-          </span>
+          <span className="font-bold text-white text-base">Frost<span className="text-primary">Panel</span></span>
         </Link>
 
-        <div className="ml-auto flex items-center space-x-4">
+        <div className="ml-auto flex items-center gap-3">
           {user ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-10 w-10 rounded-full border border-white/10 hover:border-primary/50 transition-colors">
-                  <Avatar className="h-9 w-9">
-                    <AvatarImage src={user.avatarUrl} alt={user.username} />
-                    <AvatarFallback className="bg-secondary text-secondary-foreground"><UserIcon className="h-4 w-4" /></AvatarFallback>
-                  </Avatar>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56 glass-panel border-white/10" align="end" forceMount>
-                <DropdownMenuLabel className="font-normal">
-                  <div className="flex flex-col space-y-1 text-white">
-                    <p className="text-sm font-medium leading-none">{user.username}</p>
-                    <p className="text-xs leading-none text-muted-foreground truncate">
-                      {user.id}
-                    </p>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-white/10" />
-                <DropdownMenuItem className="cursor-pointer text-white hover:bg-white/5" asChild>
-                  <Link href="/servers">My Servers</Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-white/10" />
-                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer text-red-400 focus:text-red-300 focus:bg-red-400/10">
-                  <LogOut className="mr-2 h-4 w-4" />
-                  <span>Log out</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <>
+              <Link href="/servers">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/5 text-white text-sm hover:bg-white/10 transition-colors cursor-pointer">
+                  <Server className="w-3.5 h-3.5 text-muted-foreground" />
+                  My Servers
+                </div>
+              </Link>
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/5">
+                <img
+                  src={user.avatarUrl ?? `https://cdn.discordapp.com/embed/avatars/0.png`}
+                  alt={user.username}
+                  className="w-5 h-5 rounded-full"
+                />
+                <span className="text-sm text-white hidden sm:block">{user.username}</span>
+              </div>
+              <button onClick={handleLogout}
+                className="w-8 h-8 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center text-muted-foreground hover:text-red-400 hover:bg-red-500/10 transition-colors">
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </>
           ) : (
-            <Button asChild className="bg-white text-black hover:bg-white/90 shadow-lg shadow-white/10 rounded-full px-6 font-semibold">
-              <a href="/api/auth/discord">Login with Discord</a>
-            </Button>
+            <a href={`${BASE}/api/auth/discord`}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-white text-sm font-semibold hover:bg-primary/90 transition-colors">
+              Login with Discord
+            </a>
           )}
         </div>
       </div>

@@ -11,6 +11,7 @@ import { ServerPanels } from "@/pages/ServerPanels";
 import { ServerSettings } from "@/pages/ServerSettings";
 import { ServerTickets } from "@/pages/ServerTickets";
 import { ServerTranscripts } from "@/pages/ServerTranscripts";
+import { TicketDetails } from "@/pages/TicketDetails";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +31,7 @@ function Router() {
       <Route path="/servers/:guildId/panels" component={ServerPanels} />
       <Route path="/servers/:guildId/settings" component={ServerSettings} />
       <Route path="/servers/:guildId/tickets" component={ServerTickets} />
+      <Route path="/servers/:guildId/tickets/:ticketId" component={TicketDetails} />
       <Route path="/servers/:guildId/transcripts" component={ServerTranscripts} />
       <Route component={NotFound} />
     </Switch>

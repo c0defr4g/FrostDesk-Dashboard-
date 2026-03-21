@@ -1,8 +1,6 @@
 import { Navbar } from "@/components/layout/Navbar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { useGetGuilds, useGetMe } from "@workspace/api-client-react";
-import { Search, Server, Users } from "lucide-react";
+import { Search, Server, Users, Settings2, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { Link, Redirect } from "wouter";
 import { motion } from "framer-motion";
@@ -15,78 +13,87 @@ export function Servers() {
   if (isUserLoading) return null;
   if (!user) return <Redirect to="/" />;
 
-  const filteredGuilds = guilds?.filter(g => g.name.toLowerCase().includes(search.toLowerCase())) || [];
+  const filtered = (guilds ?? []).filter(g =>
+    g.name.toLowerCase().includes(search.toLowerCase())
+  );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#080a14]">
       <Navbar />
-      
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-6">
+
+      <main className="max-w-7xl mx-auto px-5 md:px-8 py-10">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
           <div>
-            <h1 className="text-4xl font-display font-bold text-white mb-2">My Servers</h1>
-            <p className="text-muted-foreground">Select a server to manage FrostDesk ticket settings.</p>
+            <h1 className="text-2xl font-bold text-white mb-1">My Servers</h1>
+            <p className="text-muted-foreground text-sm">Select a server where you have Administrator permissions and the bot is present.</p>
           </div>
-          <div className="relative w-full md:w-96">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-            <Input 
-              placeholder="Search servers..." 
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 bg-card border-white/10 h-12 rounded-xl text-base focus-visible:ring-primary/50"
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search servers…"
+              className="w-full h-10 pl-9 pr-4 rounded-xl bg-[#0d0f1a] border border-white/[0.06] text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
             />
           </div>
         </div>
 
         {isGuildsLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className="h-64 rounded-3xl bg-card border border-white/5 animate-pulse"></div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="h-52 rounded-2xl bg-white/[0.03] border border-white/[0.04] animate-pulse" />
             ))}
           </div>
-        ) : filteredGuilds.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-center glass-panel rounded-3xl">
-            <Server className="h-16 w-16 text-muted-foreground mb-4 opacity-50" />
-            <h3 className="text-2xl font-bold text-white mb-2">No servers found</h3>
-            <p className="text-muted-foreground max-w-md">
-              Make sure you have Administrator permissions in the server and that FrostDesk bot is invited.
+        ) : filtered.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.06] bg-[#0d0f1a] py-20 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center mx-auto mb-4">
+              <Server className="w-7 h-7 text-muted-foreground" />
+            </div>
+            <h3 className="text-lg font-semibold text-white mb-2">No servers found</h3>
+            <p className="text-sm text-muted-foreground max-w-xs mx-auto">
+              Make sure you have Administrator permission and the FrostPanel bot is invited to the server.
             </p>
           </div>
         ) : (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
           >
-            {filteredGuilds.map((guild, idx) => (
+            {filtered.map((guild, idx) => (
               <motion.div
                 key={guild.id}
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.05 }}
-                className="group glass-panel rounded-3xl p-6 flex flex-col hover-elevate relative overflow-hidden"
+                transition={{ delay: idx * 0.04 }}
               >
-                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary to-accent opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                <div className="flex items-start justify-between mb-6">
-                  {guild.iconUrl ? (
-                    <img src={guild.iconUrl} alt={guild.name} className="w-16 h-16 rounded-2xl shadow-lg" />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center text-xl font-bold text-white border border-white/10">
-                      {guild.name.charAt(0)}
+                <Link href={`/servers/${guild.id}`}>
+                  <div className="group rounded-2xl border border-white/[0.06] bg-[#0d0f1a] p-5 flex flex-col cursor-pointer hover:border-primary/30 hover:bg-[#0f1120] transition-all duration-200">
+                    {/* Icon */}
+                    <div className="mb-4">
+                      {guild.iconUrl ? (
+                        <img src={guild.iconUrl} alt={guild.name} className="w-14 h-14 rounded-2xl shadow-lg" />
+                      ) : (
+                        <div className="w-14 h-14 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-xl font-bold text-white">
+                          {guild.name.charAt(0)}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-                <h3 className="text-xl font-bold text-white mb-1 truncate">{guild.name}</h3>
-                <div className="flex items-center text-sm text-muted-foreground mb-6">
-                  <Users className="h-4 w-4 mr-1.5" />
-                  {guild.memberCount ? `${guild.memberCount.toLocaleString()} members` : "Unknown members"}
-                </div>
-                
-                <div className="mt-auto pt-4 border-t border-white/5">
-                  <Button asChild className="w-full rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-lg shadow-primary/20">
-                    <Link href={`/servers/${guild.id}`}>Manage Server</Link>
-                  </Button>
-                </div>
+
+                    <h3 className="font-semibold text-white text-sm mb-1 truncate leading-snug">{guild.name}</h3>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground mb-4">
+                      <Users className="w-3.5 h-3.5" />
+                      {guild.memberCount ? `${guild.memberCount.toLocaleString()} members` : "Members unknown"}
+                    </div>
+
+                    <div className="mt-auto">
+                      <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary text-xs font-semibold group-hover:bg-primary group-hover:text-white transition-all">
+                        Manage Server
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                  </div>
+                </Link>
               </motion.div>
             ))}
           </motion.div>
