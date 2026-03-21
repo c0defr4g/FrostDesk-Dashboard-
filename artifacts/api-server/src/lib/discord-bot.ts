@@ -113,6 +113,12 @@ function embedColor(settings: Awaited<ReturnType<typeof getGuildSettings>>, fall
   return parseInt(hex.slice(1), 16);
 }
 
+function btnColor(key: string, styles: import("@workspace/db").ButtonStylesMap | null | undefined, fallback: number): number {
+  const hex = (styles as any)?.[key]?.embedColor as string | undefined;
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return fallback;
+  return parseInt(hex.slice(1), 16);
+}
+
 type MemberLike = {
   roles: { cache: Map<string, unknown> };
   permissions: { has: (perm: bigint) => boolean };
@@ -463,7 +469,7 @@ async function doCloseTicket(
   const closedEmbed = new EmbedBuilder()
     .setTitle("🔒 Ticket Closed")
     .setDescription(`Closed by <@${interaction.user.id}>${reason ? `\n**Reason:** ${reason}` : ""}`)
-    .setColor(0xed4245)
+    .setColor(btnColor("close", styles, 0xed4245))
     .setTimestamp();
 
   // Send directly to channel (interaction may already be responded to via update())
@@ -531,7 +537,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
         new EmbedBuilder()
           .setTitle("Close this ticket?")
           .setDescription(btnMsg("close", styles))
-          .setColor(0xed4245),
+          .setColor(btnColor("close", styles, 0xed4245)),
       ],
       components: [confirmCloseRow(ticketId, styles)],
     });
@@ -577,7 +583,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
       embeds: [new EmbedBuilder()
         .setTitle("🔓 Ticket Reopened")
         .setDescription(btnMsg("reopen", styles))
-        .setColor(0x57f287).setTimestamp()],
+        .setColor(btnColor("reopen", styles, 0x57f287)).setTimestamp()],
       components: [ticketActionRow(ticketId, claimEnabled, styles)],
     });
 
@@ -612,7 +618,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
       embeds: [new EmbedBuilder()
         .setTitle("👤 Ticket Claimed")
         .setDescription(`<@${interaction.user.id}> ${btnMsg("claim", styles)}`)
-        .setColor(0xfee75c).setTimestamp()],
+        .setColor(btnColor("claim", styles, 0xfee75c)).setTimestamp()],
       components: [claimedRow(ticketId, styles)],
     });
 
@@ -648,7 +654,7 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
       embeds: [new EmbedBuilder()
         .setTitle("↩ Ticket Unclaimed")
         .setDescription(`<@${interaction.user.id}> ${btnMsg("unclaim", styles)}`)
-        .setColor(0x99aab5).setTimestamp()],
+        .setColor(btnColor("unclaim", styles, 0x99aab5)).setTimestamp()],
       components: [unclaimedRow(ticketId, styles)],
     });
 

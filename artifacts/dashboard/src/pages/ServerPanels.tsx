@@ -518,14 +518,14 @@ const settingInputCls = "h-9 px-3 rounded-lg bg-background border border-white/8
 /* ── Button Styles constants ──────────────────────────────────────────────── */
 const TS_BTN_KEYS = ["close", "confirm", "cancel", "reopen", "delete", "claim", "unclaim"] as const;
 type TSBtnKey = typeof TS_BTN_KEYS[number];
-const TS_BTN_META: Record<TSBtnKey, { heading: string; desc: string; defaultEmoji: string; defaultLabel: string; defaultMessage: string }> = {
-  close:   { heading: "Close",         desc: "Close button on the welcome embed",                 defaultEmoji: "🔒", defaultLabel: "Close",         defaultMessage: "Are you sure you want to close this ticket? A transcript will be saved." },
-  confirm: { heading: "Confirm Close",  desc: "Confirm button on the close confirmation prompt",   defaultEmoji: "✅", defaultLabel: "Confirm Close", defaultMessage: "" },
-  cancel:  { heading: "Cancel Close",   desc: "Cancel button on the close confirmation prompt",    defaultEmoji: "❌", defaultLabel: "Cancel",        defaultMessage: "" },
-  reopen:  { heading: "Reopen",         desc: "Reopen button shown after a ticket is closed",      defaultEmoji: "🔓", defaultLabel: "Reopen",        defaultMessage: "The ticket has been reopened. Staff will continue to assist you." },
-  delete:  { heading: "Delete",         desc: "Permanently delete the ticket channel",             defaultEmoji: "🗑️", defaultLabel: "Delete",       defaultMessage: "Deleting ticket in 5 seconds…" },
-  claim:   { heading: "Claim",          desc: "Claim button (panel claim toggle must be enabled)", defaultEmoji: "👤", defaultLabel: "Claim",         defaultMessage: "is now handling this ticket." },
-  unclaim: { heading: "Unclaim",        desc: "Unclaim button shown after a ticket is claimed",    defaultEmoji: "↩",  defaultLabel: "Unclaim",       defaultMessage: "has released the claim on this ticket." },
+const TS_BTN_META: Record<TSBtnKey, { heading: string; desc: string; defaultEmoji: string; defaultLabel: string; defaultMessage: string; defaultColor: string }> = {
+  close:   { heading: "Close",         desc: "Close button on the welcome embed",                 defaultEmoji: "🔒", defaultLabel: "Close",         defaultMessage: "Are you sure you want to close this ticket? A transcript will be saved.", defaultColor: "#ed4245" },
+  confirm: { heading: "Confirm Close",  desc: "Confirm button on the close confirmation prompt",   defaultEmoji: "✅", defaultLabel: "Confirm Close", defaultMessage: "",                                                                        defaultColor: "#ed4245" },
+  cancel:  { heading: "Cancel Close",   desc: "Cancel button on the close confirmation prompt",    defaultEmoji: "❌", defaultLabel: "Cancel",        defaultMessage: "",                                                                        defaultColor: "#99aab5" },
+  reopen:  { heading: "Reopen",         desc: "Reopen button shown after a ticket is closed",      defaultEmoji: "🔓", defaultLabel: "Reopen",        defaultMessage: "The ticket has been reopened. Staff will continue to assist you.",       defaultColor: "#57f287" },
+  delete:  { heading: "Delete",         desc: "Permanently delete the ticket channel",             defaultEmoji: "🗑️", defaultLabel: "Delete",       defaultMessage: "Deleting ticket in 5 seconds…",                                          defaultColor: "#ed4245" },
+  claim:   { heading: "Claim",          desc: "Claim button (panel claim toggle must be enabled)", defaultEmoji: "👤", defaultLabel: "Claim",         defaultMessage: "is now handling this ticket.",                                            defaultColor: "#fee75c" },
+  unclaim: { heading: "Unclaim",        desc: "Unclaim button shown after a ticket is claimed",    defaultEmoji: "↩",  defaultLabel: "Unclaim",       defaultMessage: "has released the claim on this ticket.",                                  defaultColor: "#99aab5" },
 };
 type TSStyleKey = "primary" | "success" | "danger" | "secondary";
 const TS_STYLE_OPTIONS: { value: TSStyleKey; label: string; cls: string; dot: string }[] = [
@@ -580,14 +580,15 @@ function StyleSelect({ value, onChange }: { value: TSStyleKey; onChange: (v: TSS
     </div>
   );
 }
-type TSButtonStylesForm = Record<TSBtnKey, { emoji: string; style: TSStyleKey; label: string; message: string }>;
+type TSButtonStylesForm = Record<TSBtnKey, { emoji: string; style: TSStyleKey; label: string; message: string; embedColor: string }>;
 
 function defaultTSButtonStyles(): TSButtonStylesForm {
   return Object.fromEntries(TS_BTN_KEYS.map(k => [k, {
-    emoji:   TS_BTN_META[k].defaultEmoji,
-    style:   "secondary" as TSStyleKey,
-    label:   TS_BTN_META[k].defaultLabel,
-    message: TS_BTN_META[k].defaultMessage,
+    emoji:      TS_BTN_META[k].defaultEmoji,
+    style:      "secondary" as TSStyleKey,
+    label:      TS_BTN_META[k].defaultLabel,
+    message:    TS_BTN_META[k].defaultMessage,
+    embedColor: TS_BTN_META[k].defaultColor,
   }])) as TSButtonStylesForm;
 }
 
@@ -659,10 +660,11 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
       const merged = defaultTSButtonStyles();
       if (saved) TS_BTN_KEYS.forEach(k => {
         if (saved[k]) merged[k] = {
-          emoji:   saved[k]!.emoji   || merged[k].emoji,
-          style:   (saved[k]!.style  as TSStyleKey) || merged[k].style,
-          label:   saved[k]!.label   || merged[k].label,
-          message: saved[k]!.message !== undefined ? saved[k]!.message : merged[k].message,
+          emoji:      saved[k]!.emoji      || merged[k].emoji,
+          style:      (saved[k]!.style as TSStyleKey) || merged[k].style,
+          label:      saved[k]!.label      || merged[k].label,
+          message:    saved[k]!.message    !== undefined ? saved[k]!.message    : merged[k].message,
+          embedColor: saved[k]!.embedColor || merged[k].embedColor,
         };
       });
       setForm({
@@ -837,10 +839,42 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
                   </div>
                 )}
 
+                {/* Embed Colour */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground/70">Embed Colour</p>
+                  <div className="flex items-center gap-2">
+                    <label
+                      className="relative w-8 h-8 rounded-lg overflow-hidden border border-white/10 cursor-pointer hover:border-white/25 transition shrink-0"
+                      style={{ backgroundColor: val.embedColor }}
+                    >
+                      <input
+                        type="color"
+                        value={val.embedColor}
+                        onChange={e => update("embedColor", e.target.value)}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={val.embedColor}
+                      onChange={e => {
+                        const v = e.target.value;
+                        if (/^#[0-9a-fA-F]{0,6}$/.test(v)) update("embedColor", v);
+                      }}
+                      maxLength={7}
+                      className="flex-1 h-8 px-2 rounded-lg bg-background border border-white/8 text-xs text-white font-mono uppercase focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
+                      placeholder={meta.defaultColor}
+                    />
+                  </div>
+                </div>
+
                 {/* Preview chip */}
-                <div className={`text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06] inline-flex items-center gap-1.5 self-start font-medium ${styleOpt.cls}`}>
-                  <span className="text-white/80">{val.emoji || meta.defaultEmoji}</span>
-                  <span>{val.label || meta.defaultLabel}</span>
+                <div className="inline-flex items-center gap-1.5 self-start">
+                  <span className="w-1 h-5 rounded-full shrink-0" style={{ backgroundColor: val.embedColor }} />
+                  <div className={`text-[11px] px-2.5 py-1 rounded-lg bg-white/[0.04] border border-white/[0.06] inline-flex items-center gap-1.5 font-medium ${styleOpt.cls}`}>
+                    <span className="text-white/80">{val.emoji || meta.defaultEmoji}</span>
+                    <span>{val.label || meta.defaultLabel}</span>
+                  </div>
                 </div>
               </div>
             );
