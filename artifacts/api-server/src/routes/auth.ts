@@ -1,6 +1,10 @@
 import { Router } from "express";
 import axios from "axios";
 import type { Request, Response } from "express";
+import { storage } from "../storage.js";
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
+import { paypalRequest, isPayPalConfigured } from "../lib/paypal.js";
 
 const router = Router();
 
@@ -83,11 +87,83 @@ router.post("/logout", (req: Request, res: Response) => {
   });
 });
 
-router.get("/me", (req: Request, res: Response) => {
+router.get("/me", async (req: Request, res: Response) => {
   if (!req.session?.user) {
     return res.status(401).json({ error: "Not authenticated" });
   }
-  res.json(req.session.user);
+
+  const sessionUser = req.session.user;
+
+  // Fetch subscription info from DB
+  let plan: "free" | "premium" = "free";
+  let provider: "stripe" | "paypal" | null = null;
+  let subscriptionStart: string | null = null;
+  let nextBillingDate: string | null = null;
+  let subscriptionStatus: string | null = null;
+
+  try {
+    const user = await storage.getUser(sessionUser.id);
+
+    if (user?.stripeSubscriptionId) {
+      // Check Stripe subscription
+      const result = await db.execute(
+        sql`SELECT status, current_period_start, current_period_end, created
+            FROM stripe.subscriptions
+            WHERE id = ${user.stripeSubscriptionId}
+            LIMIT 1`
+      );
+      const sub = result.rows[0] as any;
+      if (sub && sub.status === "active") {
+        plan = "premium";
+        provider = "stripe";
+        subscriptionStatus = sub.status;
+        subscriptionStart = sub.created
+          ? new Date(Number(sub.created) * 1000).toISOString()
+          : null;
+        nextBillingDate = sub.current_period_end
+          ? new Date(Number(sub.current_period_end) * 1000).toISOString()
+          : null;
+      }
+    } else if (user?.paypalSubscriptionId) {
+      // Check PayPal subscription
+      if (isPayPalConfigured()) {
+        try {
+          const sub = await paypalRequest(
+            `/v1/billing/subscriptions/${user.paypalSubscriptionId}`
+          );
+          if (sub?.status === "ACTIVE") {
+            plan = "premium";
+            provider = "paypal";
+            subscriptionStatus = sub.status;
+            subscriptionStart = sub.start_time ?? null;
+            nextBillingDate =
+              sub.billing_info?.next_billing_time ?? null;
+          }
+        } catch {
+          // PayPal unavailable, fallback — treat stored ID as premium
+          plan = "premium";
+          provider = "paypal";
+          subscriptionStatus = "ACTIVE";
+        }
+      } else {
+        plan = "premium";
+        provider = "paypal";
+        subscriptionStatus = "ACTIVE";
+      }
+    }
+  } catch {
+    // DB error — return base user without subscription info
+  }
+
+  res.json({
+    ...sessionUser,
+    discordId: sessionUser.id,
+    plan,
+    provider,
+    subscriptionStatus,
+    subscriptionStart,
+    nextBillingDate,
+  });
 });
 
 export default router;
