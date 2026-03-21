@@ -26,7 +26,7 @@ artifacts/
     src/
       app.ts          — Express app (sessions, CORS, routes)
       index.ts        — Entry point, starts bot + server
-      routes/         — auth, guilds, panels, tickets, transcripts
+      routes/         — auth, guilds, panels, tickets, transcripts, stripe
       middlewares/    — requireAuth
       lib/
         discord-bot.ts  — Full Discord bot (commands, buttons, ticket logic)
@@ -34,7 +34,7 @@ artifacts/
         logger.ts       — Pino logger
   dashboard/        — React + Vite web dashboard
     src/
-      pages/          — Landing, Servers, ServerDashboard, ServerPanels, ServerSettings, ServerTickets, ServerTranscripts
+      pages/          — Landing, Servers, ServerDashboard, ServerPanels, ServerSettings, ServerTickets, ServerTranscripts, Subscription
       components/     — layout (Navbar, AppSidebar, ServerLayout), shadcn/ui
 lib/
   api-spec/         — OpenAPI 3.1 spec
@@ -42,7 +42,7 @@ lib/
   api-zod/          — Generated Zod schemas
   db/               — Drizzle ORM schema + connection
     schema/
-      guilds.ts       — guild_settings table
+      guilds.ts       — guild_settings + users (with stripeCustomerId/stripeSubscriptionId)
       panels.ts       — ticket_panels table
       tickets.ts      — tickets table
       transcripts.ts  — transcripts table
@@ -87,6 +87,16 @@ lib/
 - Per-server: Stats overview, Panels CRUD, Tickets view, Transcripts view, Settings config
 - Panel editor: full embed customization (title, description, color, image, thumbnail, footer, button style)
 - Settings: log channel, transcript channel, staff/admin roles, max tickets, ticket naming, welcome message
+- **Subscription page**: Free vs Premium ($5/mo) plan cards with Stripe Checkout + Customer Portal
+
+## Stripe Integration
+
+- Replit-managed Stripe Sandbox connection (connector: `ccfg_stripe_01K611P4YQR0SZM11XFRQJC44Y`)
+- `stripe-replit-sync` handles schema migration, webhook setup, and backfill on startup
+- `stripe` schema created automatically in PostgreSQL (do NOT create tables in it manually)
+- Products created via `scripts/src/seed-products.ts` (run: `pnpm --filter @workspace/scripts exec tsx src/seed-products.ts`)
+- Key files: `api-server/src/stripeClient.ts`, `webhookHandlers.ts`, `storage.ts`, `stripeService.ts`, `routes/stripe.ts`
+- Webhook route registered BEFORE `express.json()` in `app.ts` (critical!)
 
 ## Running
 

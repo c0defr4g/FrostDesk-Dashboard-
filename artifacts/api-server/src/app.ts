@@ -5,6 +5,7 @@ import session from "express-session";
 import cookieParser from "cookie-parser";
 import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
+import { WebhookHandlers } from "./webhookHandlers.js";
 
 declare module "express-session" {
   interface SessionData {
@@ -26,6 +27,24 @@ declare module "express-session" {
 }
 
 const app: Express = express();
+
+// CRITICAL: Stripe webhook BEFORE express.json() — needs raw Buffer body
+app.post(
+  '/api/stripe/webhook',
+  express.raw({ type: 'application/json' }),
+  async (req, res) => {
+    const signature = req.headers['stripe-signature'];
+    if (!signature) return res.status(400).json({ error: 'Missing stripe-signature' });
+    try {
+      const sig = Array.isArray(signature) ? signature[0] : signature;
+      await WebhookHandlers.processWebhook(req.body as Buffer, sig);
+      res.status(200).json({ received: true });
+    } catch (error: any) {
+      logger.error({ err: error }, 'Stripe webhook error');
+      res.status(400).json({ error: 'Webhook processing error' });
+    }
+  }
+);
 
 app.use(
   pinoHttp({
