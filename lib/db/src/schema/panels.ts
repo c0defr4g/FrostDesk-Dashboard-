@@ -8,8 +8,9 @@ export interface PanelButtonConfig {
   label: string;        // Button text shown in Discord
   style: "primary" | "secondary" | "success" | "danger";
   emoji?: string;       // Optional emoji prefix
-  welcomeMessage: string;   // Message shown when this ticket opens
-  welcomeImageUrl?: string; // Image embedded in the welcome message
+  welcomeMessage: string;      // Message shown when this ticket opens
+  welcomeImageUrl?: string;    // Image embedded in the welcome message
+  ticketCategoryId?: string | null; // Discord channel category to create ticket in
 }
 
 export const ticketPanelsTable = pgTable("ticket_panels", {

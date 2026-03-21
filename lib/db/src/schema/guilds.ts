@@ -12,6 +12,7 @@ export const guildSettingsTable = pgTable("guild_settings", {
   allowUserClose: boolean("allow_user_close").notNull().default(true),
   ticketNameFormat: text("ticket_name_format").notNull().default("ticket-{number}"),
   welcomeMessage: text("welcome_message").notNull().default("Welcome to your ticket! Support staff will be with you shortly."),
+  closedCategoryId: text("closed_category_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

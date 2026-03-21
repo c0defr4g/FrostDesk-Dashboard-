@@ -26,6 +26,7 @@ interface PanelButton {
   emoji: string;
   welcomeMessage: string;
   welcomeImageUrl: string;
+  ticketCategoryId: string;
 }
 
 const BUTTON_STYLES: { key: PanelButton["style"]; label: string; discordColor: string; bgClass: string }[] = [
@@ -42,8 +43,12 @@ const styleColor: Record<PanelButton["style"], string> = {
   danger:    "#ED4245",
 };
 
+function safeUUID(): string {
+  try { return crypto.randomUUID(); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+}
+
 function newButton(): PanelButton {
-  return { id: crypto.randomUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "" };
+  return { id: safeUUID(), label: "", style: "primary", emoji: "", welcomeMessage: "", welcomeImageUrl: "", ticketCategoryId: "" };
 }
 
 /* ── Default form ───────────────────────────────────────────────────────────  */
@@ -108,10 +113,11 @@ function EmbedPreview({
 
 /* ── Button editor card ─────────────────────────────────────────────────────  */
 function ButtonEditor({
-  btn, index, total,
+  btn, index, total, categories,
   onChange, onRemove,
 }: {
   btn: PanelButton; index: number; total: number;
+  categories: Array<{ id: string; name: string }>;
   onChange: (updated: PanelButton) => void;
   onRemove: () => void;
 }) {
@@ -174,6 +180,19 @@ function ButtonEditor({
             placeholder="https://example.com/image.png" className={inputCls} />
         </div>
 
+        <div>
+          <label className="block text-[10px] font-semibold text-muted-foreground/70 mb-1">
+            Ticket Category <span className="font-normal text-muted-foreground/50">(Discord channel category)</span>
+          </label>
+          <select
+            value={btn.ticketCategoryId || "none"}
+            onChange={e => onChange({ ...btn, ticketCategoryId: e.target.value === "none" ? "" : e.target.value })}
+            className={inputCls + " cursor-pointer"}>
+            <option value="none">None (no category)</option>
+            {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+          </select>
+        </div>
+
         {/* Mini preview of how the welcome embed will look */}
         {(btn.welcomeMessage || btn.welcomeImageUrl) && (
           <div className="bg-[#2b2d31] rounded-lg p-2.5 text-xs">
@@ -193,7 +212,7 @@ function ButtonEditor({
 
 /* ── Panel form modal ───────────────────────────────────────────────────────  */
 function PanelFormModal({
-  title, form, setForm, onCancel, onSubmit, isPending, submitLabel,
+  title, form, setForm, onCancel, onSubmit, isPending, submitLabel, categories,
 }: {
   title: string;
   form: ReturnType<typeof defaultForm>;
@@ -202,6 +221,7 @@ function PanelFormModal({
   onSubmit: (e: React.FormEvent) => void;
   isPending: boolean;
   submitLabel: string;
+  categories: Array<{ id: string; name: string }>;
 }) {
   const inputCls = "w-full h-9 px-3 rounded-lg bg-background border border-white/8 text-sm text-white placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition";
 
@@ -310,6 +330,7 @@ function PanelFormModal({
                   btn={btn}
                   index={idx}
                   total={form.buttons.length}
+                  categories={categories}
                   onChange={updated => updateButton(btn.id, updated)}
                   onRemove={() => removeButton(btn.id)}
                 />
@@ -433,6 +454,7 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
   const [form, setForm] = useState({
     logChannelId:        null as string | null,
     transcriptChannelId: null as string | null,
+    closedCategoryId:    null as string | null,
     maxOpenTickets:      1,
     allowUserClose:      true,
     ticketNameFormat:    "ticket-{number}",
@@ -442,8 +464,9 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
   useEffect(() => {
     if (settings) {
       setForm({
-        logChannelId:        settings.logChannelId        ?? null,
-        transcriptChannelId: settings.transcriptChannelId ?? null,
+        logChannelId:        (settings as any).logChannelId        ?? null,
+        transcriptChannelId: (settings as any).transcriptChannelId ?? null,
+        closedCategoryId:    (settings as any).closedCategoryId    ?? null,
         maxOpenTickets:      settings.maxOpenTickets,
         allowUserClose:      settings.allowUserClose,
         ticketNameFormat:    settings.ticketNameFormat,
@@ -462,7 +485,8 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
     });
   };
 
-  const textChannels = (channels as any)?.text ?? [];
+  const textChannels      = (channels as any)?.text       ?? [];
+  const categoryChannels  = (channels as any)?.categories ?? [];
 
   if (isLoading) {
     return (
@@ -506,6 +530,15 @@ function TicketSettingsTab({ guildId }: { guildId: string }) {
           </SettingRow>
           <SettingRow label="Transcript Channel" description="HTML transcripts are posted here when a ticket is closed.">
             <ChannelSelect channels={textChannels} value={form.transcriptChannelId} onChange={v => setForm(f => ({ ...f, transcriptChannelId: v }))} />
+          </SettingRow>
+          <SettingRow label="Closed Ticket Category" description="Closed tickets are moved to this Discord category.">
+            <select
+              value={form.closedCategoryId ?? "none"}
+              onChange={e => setForm(f => ({ ...f, closedCategoryId: e.target.value === "none" ? null : e.target.value }))}
+              className={`${settingInputCls} max-w-[200px] w-full`}>
+              <option value="none">None</option>
+              {categoryChannels.map((c: any) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
           </SettingRow>
         </SettingCard>
 
@@ -565,22 +598,24 @@ export function ServerPanels() {
   /* ── helpers to convert between form buttons and DB buttonConfigs ── */
   const formBtnsToConfigs = (buttons: PanelButton[]) =>
     buttons.map(b => ({
-      id:              b.id,
-      label:           b.label,
-      style:           b.style,
-      emoji:           b.emoji  || undefined,
-      welcomeMessage:  b.welcomeMessage  || undefined,
-      welcomeImageUrl: b.welcomeImageUrl || undefined,
+      id:               b.id,
+      label:            b.label,
+      style:            b.style,
+      emoji:            b.emoji            || undefined,
+      welcomeMessage:   b.welcomeMessage   || undefined,
+      welcomeImageUrl:  b.welcomeImageUrl  || undefined,
+      ticketCategoryId: b.ticketCategoryId || undefined,
     }));
 
   const configsToFormBtns = (configs: any[]): PanelButton[] =>
     configs.map(c => ({
-      id:              c.id ?? crypto.randomUUID(),
-      label:           c.label ?? "",
-      style:           c.style ?? "primary",
-      emoji:           c.emoji ?? "",
-      welcomeMessage:  c.welcomeMessage ?? "",
-      welcomeImageUrl: c.welcomeImageUrl ?? "",
+      id:               c.id ?? safeUUID(),
+      label:            c.label ?? "",
+      style:            c.style ?? "primary",
+      emoji:            c.emoji ?? "",
+      welcomeMessage:   c.welcomeMessage ?? "",
+      welcomeImageUrl:  c.welcomeImageUrl ?? "",
+      ticketCategoryId: c.ticketCategoryId ?? "",
     }));
 
   /* ── Create ── */
@@ -694,7 +729,8 @@ export function ServerPanels() {
     }
   };
 
-  const textChannels = (channels as any)?.text ?? [];
+  const textChannels     = (channels as any)?.text       ?? [];
+  const discordCategories = (channels as any)?.categories ?? [];
 
   /* ── Panel card ── */
   const PanelCard = ({ panel }: { panel: any }) => {
@@ -702,6 +738,7 @@ export function ServerPanels() {
     const previewBtns: PanelButton[] = configs.map((c: any) => ({
       id: c.id ?? c.label, label: c.label ?? "", style: c.style ?? "primary",
       emoji: c.emoji ?? "", welcomeMessage: c.welcomeMessage ?? "", welcomeImageUrl: c.welcomeImageUrl ?? "",
+      ticketCategoryId: c.ticketCategoryId ?? "",
     }));
 
     return (
@@ -837,6 +874,7 @@ export function ServerPanels() {
           onSubmit={onCreateSubmit}
           isPending={createPanel.isPending}
           submitLabel="Create Panel"
+          categories={discordCategories}
         />
       )}
 
@@ -850,6 +888,7 @@ export function ServerPanels() {
           onSubmit={onEditSubmit}
           isPending={isSavingEdit}
           submitLabel="Save Changes"
+          categories={discordCategories}
         />
       )}
 

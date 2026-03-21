@@ -281,6 +281,7 @@ interface CustomBtnCfg {
   label: string;
   welcomeMessage?: string | null;
   welcomeImageUrl?: string | null;
+  ticketCategoryId?: string | null;
 }
 
 async function openCustomTicket(
@@ -317,6 +318,7 @@ async function openCustomTicket(
     name: channelName,
     type: ChannelType.GuildText,
     topic: `Ticket #${ticketNumber} | ${cfg.label} | ${username}`,
+    parent: cfg.ticketCategoryId ?? undefined,
     permissionOverwrites: [
       { id: guild.id, deny: [PermissionFlagsBits.ViewChannel] },
       { id: userId,   allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
@@ -422,6 +424,14 @@ async function handleTicketActionButton(interaction: ButtonInteraction, action: 
 
     // Generate and store transcript
     await generateAndSaveTranscript(guild, ticket, channel, interaction.user.id);
+
+    // Move channel to closed category if configured
+    const closedSettings = await getGuildSettings(guild.id);
+    if (closedSettings?.closedCategoryId) {
+      try {
+        await (channel as TextChannel).setParent(closedSettings.closedCategoryId, { lockPermissions: false });
+      } catch { /* category may be unavailable */ }
+    }
 
     await sendLog(
       guild,

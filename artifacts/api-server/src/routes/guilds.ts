@@ -68,6 +68,7 @@ router.get("/:guildId/settings", async (req: Request, res: Response) => {
     guildId: settings.guildId,
     logChannelId: settings.logChannelId,
     transcriptChannelId: settings.transcriptChannelId,
+    closedCategoryId: settings.closedCategoryId ?? null,
     staffRoleIds: settings.staffRoleIds ?? [],
     adminRoleIds: settings.adminRoleIds ?? [],
     maxOpenTickets: settings.maxOpenTickets,
@@ -90,6 +91,7 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
   const updateData: Partial<typeof guildSettingsTable.$inferInsert> = {};
   if (body.logChannelId !== undefined) updateData.logChannelId = body.logChannelId;
   if (body.transcriptChannelId !== undefined) updateData.transcriptChannelId = body.transcriptChannelId;
+  if (body.closedCategoryId !== undefined) updateData.closedCategoryId = body.closedCategoryId;
   if (body.staffRoleIds !== undefined) updateData.staffRoleIds = body.staffRoleIds;
   if (body.adminRoleIds !== undefined) updateData.adminRoleIds = body.adminRoleIds;
   if (body.maxOpenTickets !== undefined) updateData.maxOpenTickets = body.maxOpenTickets;
@@ -117,6 +119,7 @@ router.patch("/:guildId/settings", async (req: Request, res: Response) => {
     guildId: result.guildId,
     logChannelId: result.logChannelId,
     transcriptChannelId: result.transcriptChannelId,
+    closedCategoryId: result.closedCategoryId ?? null,
     staffRoleIds: result.staffRoleIds ?? [],
     adminRoleIds: result.adminRoleIds ?? [],
     maxOpenTickets: result.maxOpenTickets,
