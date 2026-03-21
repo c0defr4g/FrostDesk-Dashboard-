@@ -305,7 +305,11 @@ export default function Subscription() {
                   </div>
                   <div className="flex items-baseline gap-1 mt-1">
                     <span className="text-3xl font-black text-white">
-                      {premiumPrice ? `$${(premiumPrice.unit_amount / 100).toFixed(0)}` : "$5"}
+                      {premiumPrice
+                        ? `$${(premiumPrice.unit_amount / 100 % 1 === 0
+                            ? (premiumPrice.unit_amount / 100).toFixed(0)
+                            : (premiumPrice.unit_amount / 100).toFixed(2))}`
+                        : "$0.10"}
                     </span>
                     <span className="text-sm text-muted-foreground">/month</span>
                   </div>
@@ -364,7 +368,11 @@ export default function Subscription() {
                       className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {checkoutLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                      {!premiumPrice ? "Loading..." : "Pay $5/mo with Card"}
+                      {!premiumPrice
+                        ? "Loading..."
+                        : `Pay $${premiumPrice.unit_amount / 100 % 1 === 0
+                            ? (premiumPrice.unit_amount / 100).toFixed(0)
+                            : (premiumPrice.unit_amount / 100).toFixed(2)}/mo with Card`}
                     </button>
                   )}
 
