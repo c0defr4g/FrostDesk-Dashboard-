@@ -127,15 +127,21 @@ router.get('/users', async (req, res) => {
     const filter    = (req.query.filter as string)           ?? 'all';
     const offset    = (page - 1) * limit;
 
-    const blacklistClause = filter === 'blacklisted'
-      ? sql`AND u.blacklisted = true`
-      : filter === 'premium'
-      ? sql`AND (u.stripe_subscription_id IS NOT NULL OR u.paypal_subscription_id IS NOT NULL OR cp.status = 'paid')`
-      : sql``;
+    const safeSearch = search.replace(/'/g, "''").slice(0, 100);
 
-    const rows = await db.execute(sql`
+    const filterClause = filter === 'blacklisted'
+      ? `AND u.blacklisted = true`
+      : filter === 'premium'
+      ? `AND (u.stripe_subscription_id IS NOT NULL OR u.paypal_subscription_id IS NOT NULL OR cp.status = 'paid')`
+      : '';
+
+    const searchClause = safeSearch
+      ? `AND (u.id ILIKE '%${safeSearch}%' OR u.email ILIKE '%${safeSearch}%')`
+      : '';
+
+    const rows = await db.execute(sql.raw(`
       SELECT
-        u.id, u.email, u.created_at, u.blacklisted, u.blacklist_reason,
+        u.id, u.email, u.created_at, u.blacklisted, u.blacklist_reason, u.blacklist_expires_at,
         u.stripe_subscription_id, u.paypal_subscription_id, u.crypto_payment_id,
         cp.status AS crypto_status, cp.coin AS crypto_coin,
         CASE
@@ -152,20 +158,19 @@ router.get('/users', async (req, res) => {
         END AS is_premium
       FROM users u
       LEFT JOIN crypto_payments cp ON cp.id = u.crypto_payment_id
-      WHERE (${search} = '' OR u.id ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})
-      ${blacklistClause}
+      WHERE 1=1 ${searchClause} ${filterClause}
       ORDER BY u.created_at DESC
       LIMIT ${limit} OFFSET ${offset}
-    `);
+    `));
 
-    const [totalRow] = await db.execute(sql`
-      SELECT COUNT(*) as c FROM users u
+    const totalRes = await db.execute(sql.raw(`
+      SELECT COUNT(*) AS c FROM users u
       LEFT JOIN crypto_payments cp ON cp.id = u.crypto_payment_id
-      WHERE (${search} = '' OR u.id ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})
-      ${blacklistClause}
-    `);
+      WHERE 1=1 ${searchClause} ${filterClause}
+    `));
+    const total = Number((totalRes.rows[0] as any)?.c ?? 0);
 
-    res.json({ users: rows.rows, total: Number((totalRow.rows[0] as any).c), page, limit, pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit) });
+    res.json({ users: rows.rows, total, page, limit, pages: Math.ceil(total / limit) });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
@@ -289,6 +294,36 @@ router.post('/blacklist/add', async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
+// ── POST /api/admin/blacklist/remove — remove blacklist by Discord ID ─────────
+
+router.post('/blacklist/remove', async (req, res) => {
+  try {
+    const { userId } = req.body as { userId: string };
+
+    if (!userId || !/^\d{17,20}$/.test(userId.trim())) {
+      return res.status(400).json({ error: 'Invalid Discord User ID (must be 17-20 digits)' });
+    }
+
+    const uid = userId.trim();
+
+    const result = await db.execute(sql`
+      UPDATE users
+      SET blacklisted = false, blacklist_reason = null, blacklist_expires_at = null
+      WHERE id = ${uid}
+      RETURNING id
+    `);
+
+    if (!result.rows.length) {
+      return res.status(404).json({ error: `User ${uid} not found in database` });
+    }
+
+    const url = getDashboardUrl();
+    sendUnblacklistDM(uid, url).catch(() => {});
+
+    res.json({ success: true, message: `Blacklist removed for user ${uid}` });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
 // ── GET /api/admin/logs ───────────────────────────────────────────────────────
 
 router.get('/logs', async (req, res) => {
@@ -302,9 +337,10 @@ router.get('/logs', async (req, res) => {
       LEFT JOIN users u ON u.id = cp.user_id
       ORDER BY cp.created_at DESC LIMIT ${limit} OFFSET ${offset}
     `);
-    const [totalRow] = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments`);
+    const totalRes = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments`);
+    const total = Number((totalRes.rows[0] as any)?.c ?? 0);
 
-    res.json({ logs: rows.rows, total: Number((totalRow.rows[0] as any).c), page, pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit) });
+    res.json({ logs: rows.rows, total, page, pages: Math.ceil(total / limit) });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 

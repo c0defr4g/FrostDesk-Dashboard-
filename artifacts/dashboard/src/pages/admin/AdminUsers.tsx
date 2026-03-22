@@ -75,6 +75,11 @@ function AdminUsersPage() {
   const [addDur,    setAddDur]    = useState("permanent");
   const [addErr,    setAddErr]    = useState<string | null>(null);
 
+  // Remove by ID panel
+  const [rmOpen,    setRmOpen]    = useState(false);
+  const [rmId,      setRmId]      = useState("");
+  const [rmErr,     setRmErr]     = useState<string | null>(null);
+
   const load = useCallback(async (pg = 1, q = "", f: FilterT = 'all') => {
     setLoading(true);
     try {
@@ -122,6 +127,29 @@ function AdminUsersPage() {
       if (r.ok) load(page, search, filter);
     } catch { showToast("Request failed", false); }
     finally { setActing(null); setBanModal(null); setBanReason(""); setBanDur("permanent"); }
+  };
+
+  const removeByDiscordId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRmErr(null);
+    if (!/^\d{17,20}$/.test(rmId.trim())) {
+      setRmErr("Invalid Discord User ID — must be 17–20 digits");
+      return;
+    }
+    setActing("rm");
+    try {
+      const r = await fetch(`${apiBase}/api/admin/blacklist/remove`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: rmId.trim() }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setRmErr(d.error ?? "Failed"); return; }
+      showToast(`Blacklist removed for ${rmId.trim()} & DM sent`, true);
+      setRmOpen(false); setRmId("");
+      load(page, search, filter);
+    } catch { setRmErr("Network error"); }
+    finally { setActing(null); }
   };
 
   const addByDiscordId = async (e: React.FormEvent) => {
@@ -198,7 +226,47 @@ function AdminUsersPage() {
         </div>
       )}
 
-      {/* ── Add by ID panel ───────────────────────────────────────────────── */}
+      {/* ── Remove by ID panel ────────────────────────────────────────────── */}
+      {rmOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <form onSubmit={removeByDiscordId} className="w-full max-w-md rounded-2xl border border-white/10 bg-card p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white">Remove Blacklist by Discord ID</h3>
+              <button type="button" onClick={() => { setRmOpen(false); setRmErr(null); }}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
+                <X className="w-4 h-4 text-muted-foreground" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Discord User ID</label>
+              <input value={rmId} onChange={e => setRmId(e.target.value)}
+                placeholder="e.g. 123456789012345678"
+                className="w-full px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-sm text-white font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors" />
+              <p className="text-xs text-muted-foreground mt-1">Right-click the user in Discord → Copy User ID</p>
+            </div>
+
+            {rmErr && (
+              <div className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-400">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {rmErr}
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-1">
+              <button type="button" onClick={() => { setRmOpen(false); setRmErr(null); }}
+                className="flex-1 py-2 rounded-xl border border-white/10 text-sm text-muted-foreground hover:bg-white/5 transition-colors">
+                Cancel
+              </button>
+              <button type="submit" disabled={acting === 'rm' || !rmId.trim()}
+                className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-green-500/15 hover:bg-green-500/25 border border-green-500/20 text-sm font-semibold text-green-400 transition-colors disabled:opacity-50">
+                {acting === 'rm' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldOff className="w-3.5 h-3.5" />}
+                Remove & Send DM
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
           <form onSubmit={addByDiscordId} className="w-full max-w-md rounded-2xl border border-white/10 bg-card p-6 space-y-4 shadow-2xl">
@@ -258,6 +326,10 @@ function AdminUsersPage() {
           <p className="text-sm text-muted-foreground">{data?.total ?? 0} {filter !== 'all' ? filter : 'total'} users</p>
         </div>
         <div className="flex gap-2 flex-wrap">
+          <button onClick={() => { setRmOpen(true); setRmErr(null); }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 text-xs font-semibold text-green-400 transition-colors">
+            <ShieldOff className="w-3.5 h-3.5" /> Remove Blacklist
+          </button>
           <button onClick={() => { setAddOpen(true); setAddErr(null); }}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-xs font-semibold text-red-400 transition-colors">
             <Plus className="w-3.5 h-3.5" /> Add to Blacklist
