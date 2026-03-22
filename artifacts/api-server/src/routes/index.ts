@@ -8,6 +8,7 @@ import transcriptsRouter from "./transcripts.js";
 import stripeRouter from "./stripe.js";
 import paypalRouter from "./paypal.js";
 import cryptoRouter from "./crypto.js";
+import adminRouter from "./admin.js";
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use("/guilds/:guildId/transcripts", transcriptsRouter);
 router.use("/stripe", stripeRouter);
 router.use("/paypal", paypalRouter);
 router.use("/crypto", cryptoRouter);
+router.use("/admin", adminRouter);
 
 export default router;
