@@ -5,13 +5,13 @@ import { Loader2, CheckCircle, XCircle, Save, Edit2, AlertTriangle, Info, Lock }
 interface Settings {
   ADMIN_EMAIL: string; ADMIN_PASSWORD: string;
   CRYPTO_BTC_ADDRESS: string; CRYPTO_LTC_ADDRESS: string; CRYPTO_USDT_ADDRESS: string;
-  PAYPAL_SANDBOX: string; PAYPAL_CLIENT_ID: string; NODE_ENV: string;
+  PAYPAL_SANDBOX: string; PAYPAL_CLIENT_ID: string; PAYPAL_PLAN_ID: string; NODE_ENV: string;
   cryptoConfigured: { btc: boolean; ltc: boolean; usdt: boolean };
 }
 
 type Editable = {
   CRYPTO_BTC_ADDRESS: string; CRYPTO_LTC_ADDRESS: string; CRYPTO_USDT_ADDRESS: string;
-  PAYPAL_SANDBOX: string; PAYPAL_CLIENT_ID: string;
+  PAYPAL_SANDBOX: string; PAYPAL_CLIENT_ID: string; PAYPAL_PLAN_ID: string;
 };
 
 function ReadOnlyRow({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -75,7 +75,7 @@ function AdminSettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [editable, setEditable] = useState<Editable>({
     CRYPTO_BTC_ADDRESS: '', CRYPTO_LTC_ADDRESS: '', CRYPTO_USDT_ADDRESS: '',
-    PAYPAL_SANDBOX: 'false', PAYPAL_CLIENT_ID: '',
+    PAYPAL_SANDBOX: 'false', PAYPAL_CLIENT_ID: '', PAYPAL_PLAN_ID: '',
   });
   const [loading, setLoading] = useState(true);
   const [saving,  setSaving]  = useState(false);
@@ -93,6 +93,7 @@ function AdminSettingsPage() {
         CRYPTO_USDT_ADDRESS: d.CRYPTO_USDT_ADDRESS || '',
         PAYPAL_SANDBOX:      d.PAYPAL_SANDBOX       || 'false',
         PAYPAL_CLIENT_ID:    d.PAYPAL_CLIENT_ID     || '',
+        PAYPAL_PLAN_ID:      d.PAYPAL_PLAN_ID       || '',
       });
     } finally { setLoading(false); }
   };
@@ -182,6 +183,14 @@ function AdminSettingsPage() {
               value={editable.PAYPAL_CLIENT_ID}  onChange={onChange}
               hint="PayPal Client ID for subscription buttons"
               placeholder="AY…"
+              configured={!!editable.PAYPAL_CLIENT_ID}
+            />
+            <EditableField
+              label="PAYPAL_PLAN_ID"  fieldKey="PAYPAL_PLAN_ID"
+              value={editable.PAYPAL_PLAN_ID}  onChange={onChange}
+              hint="PayPal Billing Plan ID (starts with P-)"
+              placeholder="P-…"
+              configured={!!editable.PAYPAL_PLAN_ID}
             />
             <div className="py-4 last:border-0 space-y-2">
               <p className="text-sm font-semibold text-white font-mono flex items-center gap-2">

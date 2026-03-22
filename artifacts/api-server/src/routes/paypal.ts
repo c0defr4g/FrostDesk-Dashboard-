@@ -1,14 +1,30 @@
 import { Router, type IRouter } from 'express';
 import { paypalRequest, isPayPalConfigured } from '../lib/paypal.js';
 import { storage } from '../storage.js';
+import { db } from '@workspace/db';
+import { sql } from 'drizzle-orm';
 
 const router: IRouter = Router();
 
-router.get('/config', (_req, res) => {
+async function getDbSetting(key: string): Promise<string | null> {
+  const r = await db.execute(sql`SELECT value FROM panel_settings WHERE key = ${key}`);
+  return (r.rows[0] as any)?.value ?? null;
+}
+
+router.get('/config', async (_req, res) => {
+  const [dbClientId, dbPlanId, dbSandbox] = await Promise.all([
+    getDbSetting('PAYPAL_CLIENT_ID'),
+    getDbSetting('PAYPAL_PLAN_ID'),
+    getDbSetting('PAYPAL_SANDBOX'),
+  ]);
+  const clientId = dbClientId || process.env.PAYPAL_CLIENT_ID || null;
+  const planId   = dbPlanId   || process.env.PAYPAL_PLAN_ID   || null;
+  const sandbox  = dbSandbox  ?? process.env.PAYPAL_SANDBOX ?? 'false';
   res.json({
-    clientId: process.env.PAYPAL_CLIENT_ID || null,
-    planId:   process.env.PAYPAL_PLAN_ID   || null,
-    enabled:  isPayPalConfigured() && !!process.env.PAYPAL_PLAN_ID,
+    clientId,
+    planId,
+    enabled: isPayPalConfigured() && !!planId,
+    sandbox: sandbox === 'true',
   });
 });
 

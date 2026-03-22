@@ -383,12 +383,13 @@ router.get('/db/tables/:table', async (req, res) => {
 
 router.get('/settings', async (_req, res) => {
   try {
-    const [btc, ltc, usdt, paypalSandbox, paypalClientId] = await Promise.all([
+    const [btc, ltc, usdt, paypalSandbox, paypalClientId, paypalPlanId] = await Promise.all([
       getSetting('CRYPTO_BTC_ADDRESS'),
       getSetting('CRYPTO_LTC_ADDRESS'),
       getSetting('CRYPTO_USDT_ADDRESS'),
       getSetting('PAYPAL_SANDBOX'),
       getSetting('PAYPAL_CLIENT_ID'),
+      getSetting('PAYPAL_PLAN_ID'),
     ]);
 
     res.json({
@@ -399,6 +400,7 @@ router.get('/settings', async (_req, res) => {
       CRYPTO_USDT_ADDRESS: usdt ?? process.env.CRYPTO_USDT_ADDRESS ?? '',
       PAYPAL_SANDBOX:      paypalSandbox ?? process.env.PAYPAL_SANDBOX ?? 'false',
       PAYPAL_CLIENT_ID:    paypalClientId ?? '',
+      PAYPAL_PLAN_ID:      paypalPlanId  ?? '',
       NODE_ENV:            process.env.NODE_ENV ?? 'development',
       cryptoConfigured: {
         btc:  !!(btc  ?? process.env.CRYPTO_BTC_ADDRESS),
@@ -413,7 +415,7 @@ router.get('/settings', async (_req, res) => {
 
 router.put('/settings', async (req, res) => {
   try {
-    const allowed = ['CRYPTO_BTC_ADDRESS','CRYPTO_LTC_ADDRESS','CRYPTO_USDT_ADDRESS','PAYPAL_SANDBOX','PAYPAL_CLIENT_ID'];
+    const allowed = ['CRYPTO_BTC_ADDRESS','CRYPTO_LTC_ADDRESS','CRYPTO_USDT_ADDRESS','PAYPAL_SANDBOX','PAYPAL_CLIENT_ID','PAYPAL_PLAN_ID'];
     const updates = req.body as Record<string, string>;
 
     for (const [key, value] of Object.entries(updates)) {
