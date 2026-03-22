@@ -56,12 +56,20 @@ router.post('/create-payment', async (req: any, res) => {
   const sessionUser = req.session?.user;
   if (!sessionUser) return res.status(401).json({ error: 'Not authenticated' });
 
-  const { coin, planId } = req.body as { coin?: string; planId?: string };
+  const { coin, planId, discountPercent } = req.body as {
+    coin?: string; planId?: string; discountPercent?: number;
+  };
   if (!coin || !['btc', 'ltc', 'usdt'].includes(coin)) {
     return res.status(400).json({ error: 'Invalid coin. Must be btc, ltc, or usdt.' });
   }
 
   const c = coin as CoinType;
+
+  // Apply coupon discount (1–99%). 100% = free, handled separately.
+  const discount = (discountPercent && discountPercent > 0 && discountPercent < 100)
+    ? Math.min(99, Math.max(1, discountPercent))
+    : 0;
+  const effectiveUsd = parseFloat((PLAN_PRICE_USD * (1 - discount / 100)).toFixed(6));
 
   let address: string;
   try {
@@ -72,7 +80,7 @@ router.post('/create-payment', async (req: any, res) => {
 
   let amountCrypto: string;
   try {
-    amountCrypto = await usdToCrypto(PLAN_PRICE_USD, c);
+    amountCrypto = await usdToCrypto(effectiveUsd, c);
   } catch (err: any) {
     return res.status(503).json({ error: `Price fetch failed: ${err.message}` });
   }
@@ -89,7 +97,7 @@ router.post('/create-payment', async (req: any, res) => {
     userId:       sessionUser.id,
     planId:       planId ?? 'premium',
     coin:         c,
-    amountUsd:    String(PLAN_PRICE_USD),
+    amountUsd:    String(effectiveUsd),
     amountCrypto,
     address,
     status:       'pending',

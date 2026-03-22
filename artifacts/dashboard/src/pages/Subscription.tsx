@@ -642,7 +642,12 @@ export default function Subscription() {
 
           {/* ── Coupon code redemption ──────────────────────────────────── */}
           {!isPremium && (
-            <CouponSection apiBase={apiBase} onRedeemed={() => window.location.reload()} />
+            <CouponSection
+              apiBase={apiBase}
+              paypalConfig={paypalConfig}
+              cryptoCoins={cryptoCoins}
+              onRedeemed={() => window.location.reload()}
+            />
           )}
 
           <p className="text-center text-xs text-muted-foreground">
@@ -657,28 +662,37 @@ export default function Subscription() {
 
 // ── Coupon Section ────────────────────────────────────────────────────────────
 
-const STRIPE_PRICE_ID = "price_1TDYWp5EFuYwviaxQD5Pm41o";
-const REGULAR_PRICE   = 0.10; // USD/mo
+const REGULAR_PRICE = 0.10; // USD/mo
 
-function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: () => void }) {
-  const [code,      setCode]      = useState("");
-  const [loading,   setLoading]   = useState(false);
-  const [error,     setError]     = useState<string | null>(null);
-  const [success,   setSuccess]   = useState<string | null>(null);
-  const [validated, setValidated] = useState<{ code: string; discountPercent: number; description: string | null } | null>(null);
+function CouponSection({
+  apiBase, paypalConfig, cryptoCoins, onRedeemed,
+}: {
+  apiBase: string;
+  paypalConfig: PayPalConfig | null;
+  cryptoCoins: CoinType[];
+  onRedeemed: () => void;
+}) {
+  const [code,        setCode]        = useState("");
+  const [loading,     setLoading]     = useState(false);
+  const [error,       setError]       = useState<string | null>(null);
+  const [success,     setSuccess]     = useState<string | null>(null);
+  const [validated,   setValidated]   = useState<{ code: string; discountPercent: number; description: string | null } | null>(null);
+  const [selectedCoin, setSelectedCoin] = useState<CoinType | null>(null);
+  const [cryptoPayment, setCryptoPayment] = useState<CryptoPayment | null>(null);
+  const [creatingPay,  setCreatingPay]  = useState(false);
 
   const discountedPrice = validated
     ? (REGULAR_PRICE * (1 - validated.discountPercent / 100)).toFixed(2)
     : null;
 
-  const reset = () => {
-    setValidated(null); setError(null);
-  };
+  const ppEnabled = paypalConfig?.enabled && !!paypalConfig.clientId && !!paypalConfig.planId;
 
+  const reset = () => { setValidated(null); setError(null); setCryptoPayment(null); setSelectedCoin(null); };
+
+  // ── Step 1: validate code ──
   const validate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setValidated(null);
+    setError(null); setValidated(null);
     const trimCode = code.trim().toUpperCase();
     if (!trimCode) { setError("Enter a coupon code"); return; }
     setLoading(true);
@@ -691,6 +705,7 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
     finally { setLoading(false); }
   };
 
+  // ── 100% free: instant redemption ──
   const redeemFree = async () => {
     if (!validated) return;
     setLoading(true); setError(null);
@@ -708,24 +723,61 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
     finally { setLoading(false); }
   };
 
-  const redeemStripe = async () => {
+  // ── Partial discount: crypto payment at discounted amount ──
+  const handleCryptoWithCoupon = async (coin: CoinType) => {
     if (!validated) return;
-    setLoading(true); setError(null);
+    if (selectedCoin === coin && cryptoPayment) {
+      setCryptoPayment(null); setSelectedCoin(null); return;
+    }
+    setError(null); setCreatingPay(true); setSelectedCoin(coin);
     try {
-      const r = await fetch(`${apiBase}/api/stripe/checkout-with-coupon`, {
+      const r = await fetch(`${apiBase}/api/crypto/create-payment`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          priceId: STRIPE_PRICE_ID,
-          couponCode: validated.code,
-          discountPercent: validated.discountPercent,
-        }),
+        body: JSON.stringify({ coin, planId: "premium", discountPercent: validated.discountPercent }),
       });
       const d = await r.json();
-      if (!r.ok) { setError(d.error ?? "Failed to create checkout"); return; }
-      window.location.href = d.url;
-    } catch { setError("Network error — try again"); }
-    finally { setLoading(false); }
+      if (r.status === 401) { setError("Session expired — please refresh"); return; }
+      if (!r.ok) { setError(d.error ?? "Failed to create payment"); return; }
+      setCryptoPayment(d);
+    } catch { setError("Failed to create crypto payment. Try again."); }
+    finally { setCreatingPay(false); }
+  };
+
+  // ── After crypto confirmed: record coupon then reload ──
+  const handleCryptoConfirmed = async () => {
+    if (validated) {
+      await fetch(`${apiBase}/api/coupons/record-redemption`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: validated.code }),
+      }).catch(() => {});
+    }
+    setSuccess("Crypto payment confirmed! Premium activated.");
+    setTimeout(onRedeemed, 1800);
+  };
+
+  // ── After PayPal approved with coupon: record coupon then activate ──
+  const handlePayPalWithCoupon = async (subscriptionId: string) => {
+    setError(null);
+    try {
+      const r = await fetch(`${apiBase}/api/paypal/subscription-approved`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscriptionId }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setError(d.error ?? "PayPal activation failed"); return; }
+      if (validated) {
+        await fetch(`${apiBase}/api/coupons/record-redemption`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: validated.code }),
+        }).catch(() => {});
+      }
+      setSuccess("PayPal subscription activated! Premium is now active.");
+      setTimeout(onRedeemed, 1800);
+    } catch { setError("PayPal activation failed. Try again."); }
   };
 
   return (
@@ -745,8 +797,9 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
           <Crown className="w-4 h-4 shrink-0" /> {success}
         </div>
       ) : validated ? (
-        /* ── Validated coupon preview ── */
+        /* ── Validated coupon state ── */
         <div className="space-y-3">
+          {/* Coupon preview card */}
           <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -759,9 +812,7 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
               </div>
               <button onClick={reset} className="text-xs text-muted-foreground hover:text-white transition-colors">Change</button>
             </div>
-            {validated.description && (
-              <p className="text-xs text-muted-foreground">{validated.description}</p>
-            )}
+            {validated.description && <p className="text-xs text-muted-foreground">{validated.description}</p>}
             {validated.discountPercent < 100 && (
               <div className="flex items-baseline gap-1.5 pt-0.5">
                 <span className="text-muted-foreground text-xs line-through">${REGULAR_PRICE.toFixed(2)}/mo</span>
@@ -773,6 +824,7 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
           </div>
 
           {validated.discountPercent === 100 ? (
+            /* 100% off — instant free */
             <button
               onClick={redeemFree}
               disabled={loading}
@@ -782,14 +834,77 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
               Activate Free Premium
             </button>
           ) : (
-            <button
-              onClick={redeemStripe}
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-semibold text-white transition-colors disabled:opacity-50"
-            >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              Pay ${discountedPrice}/mo with Card
-            </button>
+            /* Partial discount — PayPal + Crypto */
+            <div className="space-y-4">
+              {/* PayPal */}
+              {ppEnabled && paypalConfig && (
+                <div className="space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Subscribe via PayPal</p>
+                  <div className="rounded-xl overflow-hidden">
+                    <PayPalScriptProvider options={{ clientId: paypalConfig.clientId!, vault: true, intent: "subscription" }}>
+                      <PayPalButtons
+                        style={{ layout: "horizontal", color: "gold", shape: "rect", label: "subscribe", height: 40 }}
+                        createSubscription={(_d, actions) => actions.subscription.create({ plan_id: paypalConfig.planId! })}
+                        onApprove={(data) => { if (data.subscriptionID) handlePayPalWithCoupon(data.subscriptionID); }}
+                        onError={(err) => setError("PayPal error: " + String(err))}
+                        onCancel={() => setError("PayPal payment cancelled.")}
+                      />
+                    </PayPalScriptProvider>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground/60 text-center">Plan price ($0.10/mo) — coupon recorded</p>
+                </div>
+              )}
+
+              {/* Divider */}
+              {ppEnabled && cryptoCoins.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-px bg-white/10" />
+                  <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">or pay with crypto</span>
+                  <div className="flex-1 h-px bg-white/10" />
+                </div>
+              )}
+
+              {/* Crypto at discounted amount */}
+              {cryptoCoins.length > 0 && (
+                <div className="space-y-2">
+                  {!ppEnabled && <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Pay with Crypto</p>}
+                  <div className="grid grid-cols-3 gap-2">
+                    {cryptoCoins.map(coin => {
+                      const m = COIN_META[coin];
+                      const isActive = selectedCoin === coin && cryptoPayment;
+                      const isLoading = creatingPay && selectedCoin === coin;
+                      return (
+                        <button
+                          key={coin}
+                          onClick={() => handleCryptoWithCoupon(coin)}
+                          disabled={creatingPay && selectedCoin !== coin}
+                          className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border font-semibold transition-all text-sm
+                            ${isActive ? `${m.bg} ${m.color} ring-2 ring-offset-1 ring-offset-card` : `${m.bg} ${m.color} hover:opacity-90`}
+                            disabled:opacity-40 disabled:cursor-not-allowed`}
+                        >
+                          {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <span className="text-xl">{m.icon}</span>}
+                          <span className="text-[11px] font-bold">{coin.toUpperCase()}</span>
+                          <span className="text-[10px] opacity-70">${discountedPrice}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {cryptoPayment && (
+                    <CryptoPaymentPanel
+                      payment={cryptoPayment}
+                      apiBase={apiBase}
+                      onConfirmed={handleCryptoConfirmed}
+                      onExpired={() => { setCryptoPayment(null); setSelectedCoin(null); setError("Payment expired. Please start a new payment."); }}
+                    />
+                  )}
+                </div>
+              )}
+
+              {!ppEnabled && cryptoCoins.length === 0 && (
+                <p className="text-xs text-muted-foreground text-center">No payment methods configured. Contact support.</p>
+              )}
+            </div>
           )}
 
           {error && (
