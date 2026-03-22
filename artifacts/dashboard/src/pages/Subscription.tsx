@@ -286,18 +286,20 @@ export default function Subscription() {
     const load = async () => {
       setLoading(true);
       try {
-        const [paypalSubRes, ppConfigRes, cryptoConfigRes, stripeSubRes] = await Promise.all([
+        const [paypalSubRes, ppConfigRes, cryptoConfigRes, stripeSubRes, meRes] = await Promise.all([
           fetch(`${apiBase}/api/paypal/subscription`,        { credentials: "include" }),
           fetch(`${apiBase}/api/paypal/config`,              { credentials: "include" }),
           fetch(`${apiBase}/api/crypto/config`,              { credentials: "include" }),
           fetch(`${apiBase}/api/stripe/subscription`,        { credentials: "include" }),
+          fetch(`${apiBase}/api/auth/me`,                    { credentials: "include" }),
         ]);
 
-        const [paypalSub, ppConfig, cryptoCfg, stripeSub] = await Promise.all([
+        const [paypalSub, ppConfig, cryptoCfg, stripeSub, me] = await Promise.all([
           paypalSubRes.ok  ? paypalSubRes.json()  : null,
           ppConfigRes.ok   ? ppConfigRes.json()   : null,
           cryptoConfigRes.ok ? cryptoConfigRes.json() : null,
           stripeSubRes.ok  ? stripeSubRes.json()  : null,
+          meRes.ok         ? meRes.json()         : null,
         ]);
 
         if (ppConfig)    setPaypalConfig(ppConfig);
@@ -307,6 +309,9 @@ export default function Subscription() {
           setStatus({ plan: "premium", provider: "paypal", subscription: paypalSub.subscription });
         } else if (stripeSub?.plan === "premium") {
           setStatus({ plan: "premium", provider: "stripe", subscription: stripeSub.subscription });
+        } else if (me?.plan === "premium") {
+          // Crypto payment, coupon, or admin grant — detected via auth/me
+          setStatus({ plan: "premium", provider: (me.provider ?? "crypto") as any, subscription: null });
         } else {
           setStatus({ plan: "free", provider: null, subscription: null });
 
@@ -444,8 +449,8 @@ export default function Subscription() {
                     <p className="font-semibold text-white">Premium Plan Active</p>
                     <p className="text-xs text-muted-foreground">
                       via {status?.provider === "paypal" ? "PayPal"
-                         : status?.provider === "crypto" ? "Crypto"
-                         : "Credit card (Stripe)"}
+                         : status?.provider === "stripe" ? "Credit card (Stripe)"
+                         : "Coupon / Crypto / Admin grant"}
                     </p>
                   </div>
                 </div>
@@ -533,12 +538,15 @@ export default function Subscription() {
               </ul>
 
               {isPremium ? (
-                <div className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 text-center">
-                  <p className="text-sm font-semibold text-primary">You're on Premium</p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Paid via {status?.provider === "paypal" ? "PayPal"
-                             : status?.provider === "crypto" ? "Cryptocurrency"
-                             : "credit card (Stripe)"}
+                <div className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 space-y-1.5">
+                  <p className="text-sm font-semibold text-primary text-center">You're on Premium</p>
+                  <p className="text-xs text-muted-foreground text-center">
+                    {status?.provider === "paypal"  ? "Paid via PayPal"
+                   : status?.provider === "stripe"  ? "Paid via credit card (Stripe)"
+                   : "Activated via coupon / crypto / admin grant"}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground/70 text-center border-t border-white/5 pt-1.5 mt-1">
+                    You cannot subscribe again while your plan is active.
                   </p>
                 </div>
               ) : (
