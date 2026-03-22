@@ -444,19 +444,23 @@ router.get('/coupons', requireAdmin, async (_req, res) => {
 
 router.post('/coupons', requireAdmin, async (req, res) => {
   try {
-    const { code, description, maxUses, expiresAt } = req.body as {
-      code: string; description?: string; maxUses?: number | null; expiresAt?: string | null;
+    const { code, description, maxUses, expiresAt, discountPercent } = req.body as {
+      code: string; description?: string; maxUses?: number | null; expiresAt?: string | null; discountPercent?: number;
     };
 
     if (!code || !/^[A-Z0-9_-]{3,32}$/i.test(code.trim())) {
       return res.status(400).json({ error: 'Code must be 3–32 alphanumeric characters (letters, numbers, _ -)' });
     }
 
+    const discount = (discountPercent !== undefined && discountPercent !== null)
+      ? Math.max(1, Math.min(100, Number(discountPercent)))
+      : 100;
+
     const expiry = expiresAt ? new Date(expiresAt) : null;
 
     await db.execute(sql`
-      INSERT INTO coupon_codes (code, description, max_uses, expires_at)
-      VALUES (${code.trim().toUpperCase()}, ${description ?? null}, ${maxUses ?? null}, ${expiry})
+      INSERT INTO coupon_codes (code, description, max_uses, expires_at, discount_percent)
+      VALUES (${code.trim().toUpperCase()}, ${description ?? null}, ${maxUses ?? null}, ${expiry}, ${discount})
     `);
 
     res.json({ success: true, message: `Coupon "${code.trim().toUpperCase()}" created` });

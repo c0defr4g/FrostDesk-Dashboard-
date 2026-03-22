@@ -649,30 +649,73 @@ export default function Subscription() {
 
 // ── Coupon Section ────────────────────────────────────────────────────────────
 
-function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: () => void }) {
-  const [code,    setCode]    = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error,   setError]   = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+const STRIPE_PRICE_ID = "price_1TDYWp5EFuYwviaxQD5Pm41o";
+const REGULAR_PRICE   = 0.10; // USD/mo
 
-  const redeem = async (e: React.FormEvent) => {
+function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: () => void }) {
+  const [code,      setCode]      = useState("");
+  const [loading,   setLoading]   = useState(false);
+  const [error,     setError]     = useState<string | null>(null);
+  const [success,   setSuccess]   = useState<string | null>(null);
+  const [validated, setValidated] = useState<{ code: string; discountPercent: number; description: string | null } | null>(null);
+
+  const discountedPrice = validated
+    ? (REGULAR_PRICE * (1 - validated.discountPercent / 100)).toFixed(2)
+    : null;
+
+  const reset = () => {
+    setValidated(null); setError(null);
+  };
+
+  const validate = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccess(null);
+    setValidated(null);
     const trimCode = code.trim().toUpperCase();
     if (!trimCode) { setError("Enter a coupon code"); return; }
-
     setLoading(true);
+    try {
+      const r = await fetch(`${apiBase}/api/coupons/validate/${encodeURIComponent(trimCode)}`, { credentials: "include" });
+      const d = await r.json();
+      if (!r.ok) { setError(d.error ?? "Invalid coupon"); return; }
+      setValidated({ code: d.code, discountPercent: d.discountPercent, description: d.description ?? null });
+    } catch { setError("Network error — try again"); }
+    finally { setLoading(false); }
+  };
+
+  const redeemFree = async () => {
+    if (!validated) return;
+    setLoading(true); setError(null);
     try {
       const r = await fetch(`${apiBase}/api/coupons/redeem`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimCode }),
+        body: JSON.stringify({ code: validated.code }),
       });
       const d = await r.json();
-      if (!r.ok) { setError(d.error ?? "Invalid coupon"); return; }
+      if (!r.ok) { setError(d.error ?? "Failed to redeem"); return; }
       setSuccess(d.message ?? "Premium activated!");
       setTimeout(onRedeemed, 1800);
+    } catch { setError("Network error — try again"); }
+    finally { setLoading(false); }
+  };
+
+  const redeemStripe = async () => {
+    if (!validated) return;
+    setLoading(true); setError(null);
+    try {
+      const r = await fetch(`${apiBase}/api/stripe/checkout-with-coupon`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          priceId: STRIPE_PRICE_ID,
+          couponCode: validated.code,
+          discountPercent: validated.discountPercent,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setError(d.error ?? "Failed to create checkout"); return; }
+      window.location.href = d.url;
     } catch { setError("Network error — try again"); }
     finally { setLoading(false); }
   };
@@ -685,7 +728,7 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
         </div>
         <div>
           <p className="text-sm font-semibold text-white">Have a coupon code?</p>
-          <p className="text-xs text-muted-foreground">Redeem it for instant Premium access.</p>
+          <p className="text-xs text-muted-foreground">Enter your code to unlock a discount or free premium.</p>
         </div>
       </div>
 
@@ -693,29 +736,84 @@ function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: (
         <div className="rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-400 flex items-center gap-2">
           <Crown className="w-4 h-4 shrink-0" /> {success}
         </div>
-      ) : (
-        <form onSubmit={redeem} className="flex gap-2">
-          <input
-            value={code}
-            onChange={e => { setCode(e.target.value.toUpperCase()); setError(null); }}
-            placeholder="ENTER CODE"
-            className="flex-1 px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-sm text-white font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors uppercase"
-          />
-          <button
-            type="submit"
-            disabled={loading || !code.trim()}
-            className="px-4 py-2 rounded-xl bg-primary/20 hover:bg-primary/30 border border-primary/30 text-sm font-semibold text-primary transition-colors disabled:opacity-50 flex items-center gap-1.5"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Redeem"}
-          </button>
-        </form>
-      )}
+      ) : validated ? (
+        /* ── Validated coupon preview ── */
+        <div className="space-y-3">
+          <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-white text-xs bg-white/5 border border-white/10 px-2 py-0.5 rounded-lg">
+                  {validated.code}
+                </span>
+                <span className="text-xs font-bold text-primary">
+                  {validated.discountPercent === 100 ? "100% off — Free!" : `${validated.discountPercent}% off`}
+                </span>
+              </div>
+              <button onClick={reset} className="text-xs text-muted-foreground hover:text-white transition-colors">Change</button>
+            </div>
+            {validated.description && (
+              <p className="text-xs text-muted-foreground">{validated.description}</p>
+            )}
+            {validated.discountPercent < 100 && (
+              <div className="flex items-baseline gap-1.5 pt-0.5">
+                <span className="text-muted-foreground text-xs line-through">${REGULAR_PRICE.toFixed(2)}/mo</span>
+                <span className="text-xl font-black text-white">${discountedPrice}</span>
+                <span className="text-xs text-muted-foreground">/mo</span>
+                <span className="text-xs text-green-400 font-semibold">Save {validated.discountPercent}%</span>
+              </div>
+            )}
+          </div>
 
-      {error && (
-        <p className="text-xs text-red-400 flex items-center gap-1.5">
-          <span className="w-1 h-1 rounded-full bg-red-400 shrink-0" />
-          {error}
-        </p>
+          {validated.discountPercent === 100 ? (
+            <button
+              onClick={redeemFree}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary/20 hover:bg-primary/30 border border-primary/30 text-sm font-semibold text-primary transition-colors disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Crown className="w-4 h-4" />}
+              Activate Free Premium
+            </button>
+          ) : (
+            <button
+              onClick={redeemStripe}
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-semibold text-white transition-colors disabled:opacity-50"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              Pay ${discountedPrice}/mo with Card
+            </button>
+          )}
+
+          {error && (
+            <p className="text-xs text-red-400 flex items-center gap-1.5">
+              <span className="w-1 h-1 rounded-full bg-red-400 shrink-0" /> {error}
+            </p>
+          )}
+        </div>
+      ) : (
+        /* ── Code input ── */
+        <div className="space-y-2">
+          <form onSubmit={validate} className="flex gap-2">
+            <input
+              value={code}
+              onChange={e => { setCode(e.target.value.toUpperCase()); setError(null); }}
+              placeholder="ENTER CODE"
+              className="flex-1 px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-sm text-white font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors uppercase"
+            />
+            <button
+              type="submit"
+              disabled={loading || !code.trim()}
+              className="px-4 py-2 rounded-xl bg-primary/20 hover:bg-primary/30 border border-primary/30 text-sm font-semibold text-primary transition-colors disabled:opacity-50 flex items-center gap-1.5"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Apply"}
+            </button>
+          </form>
+          {error && (
+            <p className="text-xs text-red-400 flex items-center gap-1.5">
+              <span className="w-1 h-1 rounded-full bg-red-400 shrink-0" /> {error}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );

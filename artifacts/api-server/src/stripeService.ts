@@ -19,6 +19,35 @@ export class StripeService {
     });
   }
 
+  async createDiscountedCheckoutSession(
+    customerId: string,
+    priceId: string,
+    percentOff: number,
+    couponCode: string,
+    userId: string,
+    successUrl: string,
+    cancelUrl: string,
+  ) {
+    const stripe = await getUncachableStripeClient();
+
+    const stripeCoupon = await stripe.coupons.create({
+      percent_off: percentOff,
+      duration: 'forever',
+      name: `Coupon: ${couponCode}`,
+    });
+
+    return await stripe.checkout.sessions.create({
+      customer: customerId,
+      payment_method_types: ['card'],
+      line_items: [{ price: priceId, quantity: 1 }],
+      mode: 'subscription',
+      discounts: [{ coupon: stripeCoupon.id }],
+      metadata: { couponCode, userId },
+      success_url: successUrl,
+      cancel_url: cancelUrl,
+    });
+  }
+
   async createCustomerPortalSession(customerId: string, returnUrl: string) {
     const stripe = await getUncachableStripeClient();
     return await stripe.billingPortal.sessions.create({ customer: customerId, return_url: returnUrl });

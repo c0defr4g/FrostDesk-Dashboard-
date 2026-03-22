@@ -81,6 +81,47 @@ router.post('/checkout', async (req: any, res) => {
   }
 });
 
+router.post('/checkout-with-coupon', async (req: any, res) => {
+  try {
+    const sessionUser = req.session?.user;
+    if (!sessionUser) return res.status(401).json({ error: 'Not authenticated' });
+    const { priceId, couponCode, discountPercent } = req.body as {
+      priceId: string; couponCode: string; discountPercent: number;
+    };
+    if (!priceId || !couponCode || !discountPercent) {
+      return res.status(400).json({ error: 'priceId, couponCode and discountPercent are required' });
+    }
+    if (discountPercent <= 0 || discountPercent >= 100) {
+      return res.status(400).json({ error: 'discountPercent must be between 1 and 99' });
+    }
+
+    let user = await storage.getUser(sessionUser.id);
+    if (!user) user = await storage.upsertUser(sessionUser.id, sessionUser.email);
+
+    let customerId = user?.stripeCustomerId;
+    if (!customerId) {
+      const customer = await stripeService.createCustomer(sessionUser.email ?? '', sessionUser.id);
+      await storage.updateUserStripeInfo(sessionUser.id, { stripeCustomerId: customer.id });
+      customerId = customer.id;
+    }
+
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const encodedCode = encodeURIComponent(couponCode);
+    const session = await stripeService.createDiscountedCheckoutSession(
+      customerId,
+      priceId,
+      discountPercent,
+      couponCode,
+      sessionUser.id,
+      `${baseUrl}/checkout/success?coupon=${encodedCode}`,
+      `${baseUrl}/checkout/cancel`,
+    );
+    res.json({ url: session.url });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to create discounted checkout session', detail: err.message });
+  }
+});
+
 router.post('/portal', async (req: any, res) => {
   try {
     const sessionUser = req.session?.user;
