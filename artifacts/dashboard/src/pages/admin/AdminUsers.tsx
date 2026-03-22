@@ -30,7 +30,10 @@ function AdminUsersPage() {
     setLoading(true);
     try {
       const r = await fetch(`${apiBase}/api/admin/users?page=${pg}&search=${encodeURIComponent(q)}`, { credentials: "include" });
-      setData(await r.json());
+      const d = await r.json();
+      setData(r.ok ? d : { users: [], total: 0, page: 1, pages: 0 });
+    } catch {
+      setData({ users: [], total: 0, page: 1, pages: 0 });
     } finally { setLoading(false); }
   }, [apiBase]);
 
@@ -103,7 +106,7 @@ function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {data?.users.map(u => (
+                {(data?.users ?? []).map(u => (
                   <tr key={u.id} className="hover:bg-white/[0.02] transition-colors">
                     <td className="px-4 py-3 font-mono text-[11px] text-muted-foreground max-w-[120px] truncate">{u.id}</td>
                     <td className="px-4 py-3 text-white/80 text-sm">{u.email ?? <span className="italic text-muted-foreground">—</span>}</td>

@@ -4,7 +4,7 @@ import { Database, Table2, Loader2, ChevronLeft, ChevronRight, RefreshCw, Menu, 
 
 interface TableInfo { table_name: string; table_schema: string; }
 interface ColInfo    { column_name: string; data_type: string; }
-interface TableData  { columns: ColInfo[]; rows: Record<string, any>[]; total: number; page: number; pages: number; }
+interface TableData  { columns: ColInfo[]; rows: Record<string, any>[]; total: number; page: number; pages: number; error?: string; }
 
 function cellVal(v: any): string {
   if (v === null || v === undefined) return "NULL";
@@ -34,7 +34,10 @@ function AdminDBPage() {
     setLoadingT(true); setSelected(name); setPage(pg); setShowList(false);
     try {
       const r = await fetch(`${apiBase}/api/admin/db/tables/${name}?page=${pg}`, { credentials: "include" });
-      setTableData(await r.json());
+      const d = await r.json();
+      setTableData(r.ok ? d : { columns: [], rows: [], total: 0, page: 1, pages: 0, error: d.error ?? "Failed to load" });
+    } catch (e) {
+      setTableData({ columns: [], rows: [], total: 0, page: 1, pages: 0, error: "Network error" });
     } finally { setLoadingT(false); }
   }, [apiBase]);
 
@@ -101,19 +104,25 @@ function AdminDBPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-white font-mono">{selected}</h2>
-                  <span className="text-xs text-muted-foreground">{tableData.total} rows</span>
+                  <span className="text-xs text-muted-foreground">{tableData.total ?? 0} rows</span>
                 </div>
                 <button onClick={() => loadTable(selected, page)} className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 transition-colors">
                   <RefreshCw className="w-3.5 h-3.5 text-muted-foreground" />
                 </button>
               </div>
 
+              {tableData.error && (
+                <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+                  {tableData.error}
+                </div>
+              )}
+
               <div className="rounded-2xl border border-white/10 bg-card overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-white/[0.06] bg-white/[0.02]">
-                        {tableData.columns.map(c => (
+                        {(tableData.columns ?? []).map(c => (
                           <th key={c.column_name} className="text-left px-3 py-2.5 font-semibold text-muted-foreground whitespace-nowrap">
                             <div className="text-white/70">{c.column_name}</div>
                             <div className="font-normal text-[10px] text-white/25">{c.data_type}</div>
@@ -122,9 +131,9 @@ function AdminDBPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.04]">
-                      {tableData.rows.map((row, i) => (
+                      {(tableData.rows ?? []).map((row, i) => (
                         <tr key={i} className="hover:bg-white/[0.02] transition-colors">
-                          {tableData.columns.map(c => {
+                          {(tableData.columns ?? []).map(c => {
                             const v = row[c.column_name];
                             const isNull = v === null || v === undefined;
                             return (
@@ -137,15 +146,15 @@ function AdminDBPage() {
                           })}
                         </tr>
                       ))}
-                      {!tableData.rows.length && (
-                        <tr><td colSpan={tableData.columns.length} className="px-3 py-10 text-center text-muted-foreground">Empty table</td></tr>
+                      {!(tableData.rows ?? []).length && !tableData.error && (
+                        <tr><td colSpan={(tableData.columns ?? []).length || 1} className="px-3 py-10 text-center text-muted-foreground">Empty table</td></tr>
                       )}
                     </tbody>
                   </table>
                 </div>
               </div>
 
-              {tableData.pages > 1 && (
+              {(tableData.pages ?? 0) > 1 && (
                 <div className="flex items-center justify-between">
                   <p className="text-xs text-muted-foreground">Page {tableData.page} of {tableData.pages}</p>
                   <div className="flex gap-2">

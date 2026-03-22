@@ -34,3 +34,4 @@ channel = "stable-25_05"
 [userenv.shared]
 PAYPAL_PLAN_ID = "P-4YA778322V6354719NG7SUZQ"
 PAYPAL_SANDBOX = "false"
+ADMIN_EMAIL = "admin@gmail.com"

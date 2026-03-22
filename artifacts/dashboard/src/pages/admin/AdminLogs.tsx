@@ -27,7 +27,10 @@ function AdminLogsPage() {
     setLoading(true);
     try {
       const r = await fetch(`${apiBase}/api/admin/logs?page=${pg}`, { credentials: "include" });
-      setData(await r.json());
+      const d = await r.json();
+      setData(r.ok ? d : { logs: [], total: 0, page: 1, pages: 0 });
+    } catch {
+      setData({ logs: [], total: 0, page: 1, pages: 0 });
     } finally { setLoading(false); }
   }, [apiBase]);
 
@@ -59,7 +62,7 @@ function AdminLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {data?.logs.map(log => (
+                {(data?.logs ?? []).map(log => (
                   <tr key={log.id} className="hover:bg-white/[0.02] transition-colors">
                     <td className="px-4 py-3">
                       <p className="text-white/80 text-xs">{log.email ?? "—"}</p>
