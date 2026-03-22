@@ -253,7 +253,7 @@ export default function Subscription() {
   const [selectedCoin,  setSelectedCoin]  = useState<CoinType | null>(null);
   const [cryptoPayment, setCryptoPayment] = useState<CryptoPayment | null>(null);
   const [creatingPay,   setCreatingPay]   = useState(false);
-  const [portalLoading, setPortalLoading] = useState(false);
+  const [cancelLoading, setCancelLoading] = useState(false);
   const [error,         setError]         = useState<string | null>(null);
   const [success,       setSuccess]       = useState<string | null>(null);
   const [sessionExpired,setSessionExpired]= useState(false);
@@ -366,7 +366,7 @@ export default function Subscription() {
   };
 
   const handlePayPalCancel = async () => {
-    setPortalLoading(true); setError(null);
+    setCancelLoading(true); setError(null);
     try {
       const res  = await fetch(`${apiBase}/api/paypal/subscription-cancel`, { method: "POST", credentials: "include" });
       const data = await res.json();
@@ -379,7 +379,7 @@ export default function Subscription() {
     } catch {
       setError("Failed to cancel.");
     } finally {
-      setPortalLoading(false);
+      setCancelLoading(false);
     }
   };
 
@@ -457,10 +457,10 @@ export default function Subscription() {
                 {isPayPalPro && (
                   <button
                     onClick={handlePayPalCancel}
-                    disabled={portalLoading}
+                    disabled={cancelLoading}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-sm font-medium text-red-400 transition-colors disabled:opacity-50"
                   >
-                    {portalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {cancelLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                     Cancel PayPal Sub
                   </button>
                 )}
