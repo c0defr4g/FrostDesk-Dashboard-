@@ -425,4 +425,104 @@ router.put('/settings', async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
+// ── GET /api/admin/coupons ────────────────────────────────────────────────────
+
+router.get('/coupons', requireAdmin, async (_req, res) => {
+  try {
+    const rows = await db.execute(sql`
+      SELECT c.*, COALESCE(r.cnt, 0)::int AS used_count
+      FROM coupon_codes c
+      LEFT JOIN (SELECT code, COUNT(*) AS cnt FROM coupon_redemptions GROUP BY code) r
+        ON r.code = c.code
+      ORDER BY c.created_at DESC
+    `);
+    res.json({ coupons: rows.rows });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── POST /api/admin/coupons ───────────────────────────────────────────────────
+
+router.post('/coupons', requireAdmin, async (req, res) => {
+  try {
+    const { code, description, maxUses, expiresAt } = req.body as {
+      code: string; description?: string; maxUses?: number | null; expiresAt?: string | null;
+    };
+
+    if (!code || !/^[A-Z0-9_-]{3,32}$/i.test(code.trim())) {
+      return res.status(400).json({ error: 'Code must be 3–32 alphanumeric characters (letters, numbers, _ -)' });
+    }
+
+    const expiry = expiresAt ? new Date(expiresAt) : null;
+
+    await db.execute(sql`
+      INSERT INTO coupon_codes (code, description, max_uses, expires_at)
+      VALUES (${code.trim().toUpperCase()}, ${description ?? null}, ${maxUses ?? null}, ${expiry})
+    `);
+
+    res.json({ success: true, message: `Coupon "${code.trim().toUpperCase()}" created` });
+  } catch (err: any) {
+    if (err.message?.includes('duplicate') || err.message?.includes('unique')) {
+      return res.status(409).json({ error: 'A coupon with this code already exists' });
+    }
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── DELETE /api/admin/coupons/:code ──────────────────────────────────────────
+
+router.delete('/coupons/:code', requireAdmin, async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    await db.execute(sql`DELETE FROM coupon_codes WHERE code = ${code}`);
+    res.json({ success: true, message: `Coupon "${code}" deleted` });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── PATCH /api/admin/coupons/:code/toggle ─────────────────────────────────────
+
+router.patch('/coupons/:code/toggle', requireAdmin, async (req, res) => {
+  try {
+    const code = req.params.code.toUpperCase();
+    await db.execute(sql`UPDATE coupon_codes SET active = NOT active WHERE code = ${code}`);
+    const row = await db.execute(sql`SELECT active FROM coupon_codes WHERE code = ${code}`);
+    const active = (row.rows[0] as any)?.active;
+    res.json({ success: true, active, message: active ? 'Coupon enabled' : 'Coupon disabled' });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── POST /api/admin/premium/grant ─────────────────────────────────────────────
+
+router.post('/premium/grant', requireAdmin, async (req, res) => {
+  try {
+    const { userId } = req.body as { userId: string };
+
+    if (!userId || !/^\d{17,20}$/.test(userId.trim())) {
+      return res.status(400).json({ error: 'Invalid Discord User ID (must be 17-20 digits)' });
+    }
+
+    const uid = userId.trim();
+
+    // Upsert user
+    await db.execute(sql`
+      INSERT INTO users (id, created_at) VALUES (${uid}, NOW())
+      ON CONFLICT (id) DO NOTHING
+    `);
+
+    const [pay] = await db.insert(cryptoPaymentsTable).values({
+      userId: uid, planId: 'premium', coin: 'manual',
+      amountUsd: '0', amountCrypto: '0', address: 'ADMIN_GRANT',
+      status: 'paid', expiresAt: new Date('2099-01-01'),
+    }).returning();
+
+    await db.execute(sql`UPDATE users SET crypto_payment_id = ${pay.id} WHERE id = ${uid}`);
+
+    // Send DM
+    const { sendPremiumGrantDM } = await import('../lib/discord-bot.js');
+    const url = getDashboardUrl();
+    sendPremiumGrantDM(uid, url).catch(() => {});
+
+    res.json({ success: true, message: `Premium granted to ${uid}` });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
 export default router;

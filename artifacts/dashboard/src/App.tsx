@@ -20,6 +20,7 @@ import Subscription          from "@/pages/Subscription";
 import AdminLogin     from "@/pages/admin/AdminLogin";
 import AdminOverview  from "@/pages/admin/AdminOverview";
 import AdminUsers     from "@/pages/admin/AdminUsers";
+import AdminCoupons   from "@/pages/admin/AdminCoupons";
 import AdminLogs      from "@/pages/admin/AdminLogs";
 import AdminDB        from "@/pages/admin/AdminDB";
 import AdminSettings  from "@/pages/admin/AdminSettings";
@@ -69,6 +70,7 @@ function Router() {
       <Route path="/admin/login"    component={AdminLogin}    />
       <Route path="/admin"          component={AdminOverview} />
       <Route path="/admin/users"    component={AdminUsers}    />
+      <Route path="/admin/coupons"  component={AdminCoupons}  />
       <Route path="/admin/logs"     component={AdminLogs}     />
       <Route path="/admin/db"       component={AdminDB}       />
       <Route path="/admin/settings" component={AdminSettings} />

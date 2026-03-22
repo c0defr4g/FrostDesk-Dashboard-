@@ -998,6 +998,53 @@ export async function sendUnblacklistDM(
   }
 }
 
+// ─── Premium Grant DM ────────────────────────────────────────────────────────
+export async function sendPremiumGrantDM(
+  userId: string,
+  dashboardUrl: string,
+): Promise<void> {
+  try {
+    const user = await discordClient.users.fetch(userId);
+    const embed = new EmbedBuilder()
+      .setColor(0x9f7aea)
+      .setTitle('Premium Activated')
+      .setDescription(
+        `Your **FrostPanel Premium** plan has been activated by an administrator.\n` +
+        `You now have access to all premium features.`
+      )
+      .addFields({ name: 'Dashboard', value: dashboardUrl, inline: false })
+      .setFooter({ text: 'FrostPanel' })
+      .setTimestamp();
+    await user.send({ embeds: [embed] });
+  } catch (err) {
+    logger.warn({ err, userId }, 'Could not send premium grant DM');
+  }
+}
+
+// ─── Coupon Redeem DM ─────────────────────────────────────────────────────────
+export async function sendCouponRedeemDM(
+  userId: string,
+  code: string,
+  dashboardUrl: string,
+): Promise<void> {
+  try {
+    const user = await discordClient.users.fetch(userId);
+    const embed = new EmbedBuilder()
+      .setColor(0x9f7aea)
+      .setTitle('Premium Activated via Coupon')
+      .setDescription(
+        `Your coupon code **${code}** has been successfully redeemed.\n` +
+        `You now have access to all **FrostPanel Premium** features.`
+      )
+      .addFields({ name: 'Dashboard', value: dashboardUrl, inline: false })
+      .setFooter({ text: 'FrostPanel' })
+      .setTimestamp();
+    await user.send({ embeds: [embed] });
+  } catch (err) {
+    logger.warn({ err, userId }, 'Could not send coupon redeem DM');
+  }
+}
+
 // ─── Start ───────────────────────────────────────────────────────────────────
 export async function startBot() {
   if (!process.env.DISCORD_BOT_TOKEN) {

@@ -55,6 +55,23 @@ export const cryptoPaymentsTable = pgTable("crypto_payments", {
   expiresAt:     timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
+export const couponCodesTable = pgTable("coupon_codes", {
+  code:        text("code").primaryKey(),
+  description: text("description"),
+  maxUses:     integer("max_uses"),
+  usedCount:   integer("used_count").notNull().default(0),
+  expiresAt:   timestamp("expires_at", { withTimezone: true }),
+  active:      boolean("active").notNull().default(true),
+  createdAt:   timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const couponRedemptionsTable = pgTable("coupon_redemptions", {
+  id:         text("id").primaryKey().default(sql`gen_random_uuid()`),
+  code:       text("code").notNull(),
+  userId:     text("user_id").notNull(),
+  redeemedAt: timestamp("redeemed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const insertGuildSettingsSchema = createInsertSchema(guildSettingsTable);
 export type InsertGuildSettings = z.infer<typeof insertGuildSettingsSchema>;
 export type GuildSettings = typeof guildSettingsTable.$inferSelect;

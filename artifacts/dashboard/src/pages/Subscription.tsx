@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
-import { Check, Zap, Crown, Loader2, Star, LogIn, Copy, CheckCheck, Clock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Zap, Crown, Loader2, Star, LogIn, Copy, CheckCheck, Clock, RefreshCw, ShieldCheck, Ticket } from "lucide-react";
 import { ServerLayout } from "@/components/layout/ServerLayout";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -632,6 +632,11 @@ export default function Subscription() {
             </div>
           </div>
 
+          {/* ── Coupon code redemption ──────────────────────────────────── */}
+          {!isPremium && (
+            <CouponSection apiBase={apiBase} onRedeemed={() => window.location.reload()} />
+          )}
+
           <p className="text-center text-xs text-muted-foreground">
             Secure payments via Cryptocurrency (BTC / LTC / USDT TRC20) or PayPal. Cancel anytime.
           </p>
@@ -639,6 +644,80 @@ export default function Subscription() {
       )}
     </div>
     </ServerLayout>
+  );
+}
+
+// ── Coupon Section ────────────────────────────────────────────────────────────
+
+function CouponSection({ apiBase, onRedeemed }: { apiBase: string; onRedeemed: () => void }) {
+  const [code,    setCode]    = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error,   setError]   = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  const redeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccess(null);
+    const trimCode = code.trim().toUpperCase();
+    if (!trimCode) { setError("Enter a coupon code"); return; }
+
+    setLoading(true);
+    try {
+      const r = await fetch(`${apiBase}/api/coupons/redeem`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimCode }),
+      });
+      const d = await r.json();
+      if (!r.ok) { setError(d.error ?? "Invalid coupon"); return; }
+      setSuccess(d.message ?? "Premium activated!");
+      setTimeout(onRedeemed, 1800);
+    } catch { setError("Network error — try again"); }
+    finally { setLoading(false); }
+  };
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-card p-5 space-y-3">
+      <div className="flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
+          <Ticket className="w-4 h-4 text-primary" />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-white">Have a coupon code?</p>
+          <p className="text-xs text-muted-foreground">Redeem it for instant Premium access.</p>
+        </div>
+      </div>
+
+      {success ? (
+        <div className="rounded-xl border border-green-500/20 bg-green-500/10 px-4 py-3 text-sm text-green-400 flex items-center gap-2">
+          <Crown className="w-4 h-4 shrink-0" /> {success}
+        </div>
+      ) : (
+        <form onSubmit={redeem} className="flex gap-2">
+          <input
+            value={code}
+            onChange={e => { setCode(e.target.value.toUpperCase()); setError(null); }}
+            placeholder="ENTER CODE"
+            className="flex-1 px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-sm text-white font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-colors uppercase"
+          />
+          <button
+            type="submit"
+            disabled={loading || !code.trim()}
+            className="px-4 py-2 rounded-xl bg-primary/20 hover:bg-primary/30 border border-primary/30 text-sm font-semibold text-primary transition-colors disabled:opacity-50 flex items-center gap-1.5"
+          >
+            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Redeem"}
+          </button>
+        </form>
+      )}
+
+      {error && (
+        <p className="text-xs text-red-400 flex items-center gap-1.5">
+          <span className="w-1 h-1 rounded-full bg-red-400 shrink-0" />
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

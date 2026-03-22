@@ -2,15 +2,16 @@ import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import {
   Users, FileText, Database, Settings, LayoutDashboard,
-  ChevronRight, Shield, Menu, X, LogOut, Loader2,
+  ChevronRight, Shield, Menu, X, LogOut, Loader2, Ticket,
 } from "lucide-react";
 
 const NAV = [
-  { href: "/admin",          icon: LayoutDashboard, label: "Overview"  },
-  { href: "/admin/users",    icon: Users,            label: "Users"     },
-  { href: "/admin/logs",     icon: FileText,         label: "Logs"      },
-  { href: "/admin/db",       icon: Database,         label: "Database"  },
-  { href: "/admin/settings", icon: Settings,         label: "Settings"  },
+  { href: "/admin",            icon: LayoutDashboard, label: "Overview"  },
+  { href: "/admin/users",      icon: Users,            label: "Users"     },
+  { href: "/admin/coupons",    icon: Ticket,           label: "Coupons"   },
+  { href: "/admin/logs",       icon: FileText,         label: "Logs"      },
+  { href: "/admin/db",         icon: Database,         label: "Database"  },
+  { href: "/admin/settings",   icon: Settings,         label: "Settings"  },
 ];
 
 interface Props {
