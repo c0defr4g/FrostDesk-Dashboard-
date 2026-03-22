@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import { useEffect } from "react";
 
 import { Landing }           from "@/pages/Landing";
 import { Servers }           from "@/pages/Servers";
@@ -57,6 +58,16 @@ function Router() {
 }
 
 function App() {
+  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  useEffect(() => {
+    // Track one visit per session
+    const key = "frostpanel_visited";
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, "1");
+      fetch(`${apiBase}/api/track-visit`, { method: "POST" }).catch(() => {});
+    }
+  }, []);
+
   return (
     <div className="dark text-foreground bg-background min-h-screen">
       <QueryClientProvider client={queryClient}>

@@ -6,6 +6,8 @@ import connectPgSimple from "connect-pg-simple";
 import cookieParser from "cookie-parser";
 import router from "./routes/index.js";
 import { logger } from "./lib/logger.js";
+import { db } from "@workspace/db";
+import { sql } from "drizzle-orm";
 import { WebhookHandlers } from "./webhookHandlers.js";
 
 const PgSession = connectPgSimple(session);
@@ -98,6 +100,17 @@ app.use(
     },
   })
 );
+
+// ── POST /api/track-visit — unauthenticated visit counter ─────────────────────
+app.post('/api/track-visit', async (_req, res) => {
+  try {
+    await db.execute(sql`
+      INSERT INTO site_visits (date, count) VALUES (CURRENT_DATE, 1)
+      ON CONFLICT (date) DO UPDATE SET count = site_visits.count + 1
+    `);
+    res.json({ ok: true });
+  } catch { res.json({ ok: false }); }
+});
 
 app.use("/api", router);
 

@@ -11,14 +11,9 @@ function safeCompare(a: string, b: string): boolean {
   try {
     const ba = Buffer.from(a, 'utf8');
     const bb = Buffer.from(b, 'utf8');
-    if (ba.length !== bb.length) {
-      timingSafeEqual(ba, ba); // keep timing consistent
-      return false;
-    }
+    if (ba.length !== bb.length) { timingSafeEqual(ba, ba); return false; }
     return timingSafeEqual(ba, bb);
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
 function requireAdmin(req: any, res: any, next: any) {
@@ -26,28 +21,37 @@ function requireAdmin(req: any, res: any, next: any) {
   return res.status(401).json({ error: 'Admin authentication required' });
 }
 
+// ── DB helpers ─────────────────────────────────────────────────────────────────
+
+async function getSetting(key: string): Promise<string | null> {
+  const r = await db.execute(sql`SELECT value FROM panel_settings WHERE key = ${key}`);
+  return (r.rows[0] as any)?.value ?? null;
+}
+
+async function setSetting(key: string, value: string) {
+  await db.execute(sql`
+    INSERT INTO panel_settings (key, value, updated_at)
+    VALUES (${key}, ${value}, NOW())
+    ON CONFLICT (key) DO UPDATE SET value = ${value}, updated_at = NOW()
+  `);
+}
+
 // ── POST /api/admin/login ─────────────────────────────────────────────────────
 
 router.post('/login', (req: any, res) => {
   const { email, password } = req.body as { email?: string; password?: string };
-
   const configEmail    = process.env.ADMIN_EMAIL    ?? '';
   const configPassword = process.env.ADMIN_PASSWORD ?? '';
 
-  if (!configEmail || !configPassword) {
+  if (!configEmail || !configPassword)
     return res.status(503).json({ error: 'Admin credentials not configured. Set ADMIN_EMAIL and ADMIN_PASSWORD secrets.' });
-  }
-
-  if (!email || !password) {
+  if (!email || !password)
     return res.status(400).json({ error: 'Email and password are required.' });
-  }
 
   const emailOk = safeCompare(email.trim().toLowerCase(), configEmail.trim().toLowerCase());
   const passOk  = safeCompare(password, configPassword);
-
-  if (!emailOk || !passOk) {
+  if (!emailOk || !passOk)
     return res.status(401).json({ error: 'Invalid email or password.' });
-  }
 
   req.session.adminLoggedIn = true;
   req.session.adminEmail    = email.trim().toLowerCase();
@@ -65,10 +69,7 @@ router.post('/logout', (req: any, res) => {
 // ── GET /api/admin/auth-check ─────────────────────────────────────────────────
 
 router.get('/auth-check', (req: any, res) => {
-  res.json({
-    authenticated: !!req.session?.adminLoggedIn,
-    email: req.session?.adminEmail ?? null,
-  });
+  res.json({ authenticated: !!req.session?.adminLoggedIn, email: req.session?.adminEmail ?? null });
 });
 
 // ── All routes below require admin auth ───────────────────────────────────────
@@ -79,15 +80,23 @@ router.use(requireAdmin);
 
 router.get('/stats', async (_req, res) => {
   try {
-    const [totalUsers] = await db.select({ count: count() }).from(usersTable);
-
-    const premiumStripe  = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE stripe_subscription_id IS NOT NULL`);
-    const premiumPaypal  = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE paypal_subscription_id IS NOT NULL`);
-    const [cryptoTotal]  = await db.select({ count: count() }).from(cryptoPaymentsTable);
-    const cryptoPaid     = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments WHERE status = 'paid'`);
-    const cryptoPending  = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments WHERE status = 'pending'`);
-    const [guildsCount]  = await db.select({ count: count() }).from(guildSettingsTable);
-    const recentUsers    = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE created_at > NOW() - INTERVAL '7 days'`);
+    const [totalUsers]  = await db.select({ count: count() }).from(usersTable);
+    const premiumStripe = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE stripe_subscription_id IS NOT NULL`);
+    const premiumPaypal = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE paypal_subscription_id IS NOT NULL`);
+    const [cryptoTotal] = await db.select({ count: count() }).from(cryptoPaymentsTable);
+    const cryptoPaid    = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments WHERE status = 'paid'`);
+    const cryptoPending = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments WHERE status = 'pending'`);
+    const [guildsCount] = await db.select({ count: count() }).from(guildSettingsTable);
+    const recentUsers   = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE created_at > NOW() - INTERVAL '7 days'`);
+    const blacklisted   = await db.execute(sql`SELECT COUNT(*) as c FROM users WHERE blacklisted = true`);
+    const todayVisits   = await db.execute(sql`SELECT COALESCE(SUM(count),0) as c FROM site_visits WHERE date = CURRENT_DATE`);
+    const weekVisits    = await db.execute(sql`SELECT COALESCE(SUM(count),0) as c FROM site_visits WHERE date >= CURRENT_DATE - INTERVAL '7 days'`);
+    const totalVisits   = await db.execute(sql`SELECT COALESCE(SUM(count),0) as c FROM site_visits`);
+    const visitsChart   = await db.execute(sql`
+      SELECT date::text, count FROM site_visits
+      WHERE date >= CURRENT_DATE - INTERVAL '13 days'
+      ORDER BY date ASC
+    `);
 
     res.json({
       totalUsers:    Number(totalUsers.count),
@@ -98,24 +107,34 @@ router.get('/stats', async (_req, res) => {
       cryptoPending: Number((cryptoPending.rows[0] as any).c),
       guilds:        Number(guildsCount.count),
       newUsersWeek:  Number((recentUsers.rows[0] as any).c),
+      blacklisted:   Number((blacklisted.rows[0] as any).c),
+      todayVisits:   Number((todayVisits.rows[0] as any).c),
+      weekVisits:    Number((weekVisits.rows[0] as any).c),
+      totalVisits:   Number((totalVisits.rows[0] as any).c),
+      visitsChart:   visitsChart.rows,
     });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── GET /api/admin/users ──────────────────────────────────────────────────────
 
 router.get('/users', async (req, res) => {
   try {
-    const page   = Math.max(1, Number(req.query.page)  || 1);
-    const limit  = Math.min(50, Number(req.query.limit) || 20);
-    const search = (req.query.search as string) ?? '';
-    const offset = (page - 1) * limit;
+    const page      = Math.max(1, Number(req.query.page)   || 1);
+    const limit     = Math.min(50, Number(req.query.limit)  || 20);
+    const search    = (req.query.search as string)           ?? '';
+    const filter    = (req.query.filter as string)           ?? 'all';
+    const offset    = (page - 1) * limit;
+
+    const blacklistClause = filter === 'blacklisted'
+      ? sql`AND u.blacklisted = true`
+      : filter === 'premium'
+      ? sql`AND (u.stripe_subscription_id IS NOT NULL OR u.paypal_subscription_id IS NOT NULL OR cp.status = 'paid')`
+      : sql``;
 
     const rows = await db.execute(sql`
       SELECT
-        u.id, u.email, u.created_at,
+        u.id, u.email, u.created_at, u.blacklisted, u.blacklist_reason,
         u.stripe_subscription_id, u.paypal_subscription_id, u.crypto_payment_id,
         cp.status AS crypto_status, cp.coin AS crypto_coin,
         CASE
@@ -133,24 +152,20 @@ router.get('/users', async (req, res) => {
       FROM users u
       LEFT JOIN crypto_payments cp ON cp.id = u.crypto_payment_id
       WHERE (${search} = '' OR u.id ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})
+      ${blacklistClause}
       ORDER BY u.created_at DESC
       LIMIT ${limit} OFFSET ${offset}
     `);
 
     const [totalRow] = await db.execute(sql`
       SELECT COUNT(*) as c FROM users u
+      LEFT JOIN crypto_payments cp ON cp.id = u.crypto_payment_id
       WHERE (${search} = '' OR u.id ILIKE ${'%' + search + '%'} OR u.email ILIKE ${'%' + search + '%'})
+      ${blacklistClause}
     `);
 
-    res.json({
-      users: rows.rows,
-      total: Number((totalRow.rows[0] as any).c),
-      page, limit,
-      pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit),
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+    res.json({ users: rows.rows, total: Number((totalRow.rows[0] as any).c), page, limit, pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit) });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── PATCH /api/admin/users/:id/subscription ───────────────────────────────────
@@ -163,34 +178,42 @@ router.patch('/users/:id/subscription', async (req, res) => {
     if (action === 'grant') {
       const [existing] = await db.select().from(usersTable).where(sql`id = ${id}`);
       if (!existing) return res.status(404).json({ error: 'User not found' });
-
       const [pay] = await db.insert(cryptoPaymentsTable).values({
-        userId:      id,
-        planId:      'premium',
-        coin:        'manual',
-        amountUsd:   '0',
-        amountCrypto:'0',
-        address:     'ADMIN_GRANT',
-        status:      'paid',
-        expiresAt:   new Date('2099-01-01'),
+        userId: id, planId: 'premium', coin: 'manual',
+        amountUsd: '0', amountCrypto: '0', address: 'ADMIN_GRANT',
+        status: 'paid', expiresAt: new Date('2099-01-01'),
       }).returning();
-
       await db.execute(sql`UPDATE users SET crypto_payment_id = ${pay.id} WHERE id = ${id}`);
       return res.json({ success: true, message: 'Premium granted' });
     }
 
     if (action === 'revoke') {
-      await db.execute(sql`
-        UPDATE users SET stripe_subscription_id = NULL, paypal_subscription_id = NULL, crypto_payment_id = NULL
-        WHERE id = ${id}
-      `);
+      await db.execute(sql`UPDATE users SET stripe_subscription_id = NULL, paypal_subscription_id = NULL, crypto_payment_id = NULL WHERE id = ${id}`);
       return res.json({ success: true, message: 'Subscription revoked' });
     }
 
-    res.status(400).json({ error: 'Invalid action. Use grant or revoke.' });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+    res.status(400).json({ error: 'Invalid action.' });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── PATCH /api/admin/users/:id/blacklist ──────────────────────────────────────
+
+router.patch('/users/:id/blacklist', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { blacklisted, reason } = req.body as { blacklisted: boolean; reason?: string };
+
+    await db.execute(sql`
+      UPDATE users
+      SET blacklisted = ${blacklisted}, blacklist_reason = ${reason ?? null}
+      WHERE id = ${id}
+    `);
+
+    const [user] = await db.select().from(usersTable).where(sql`id = ${id}`);
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    res.json({ success: true, message: blacklisted ? 'User blacklisted' : 'User removed from blacklist' });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── GET /api/admin/logs ───────────────────────────────────────────────────────
@@ -202,24 +225,14 @@ router.get('/logs', async (req, res) => {
     const offset = (page - 1) * limit;
 
     const rows = await db.execute(sql`
-      SELECT cp.*, u.email
-      FROM crypto_payments cp
+      SELECT cp.*, u.email FROM crypto_payments cp
       LEFT JOIN users u ON u.id = cp.user_id
-      ORDER BY cp.created_at DESC
-      LIMIT ${limit} OFFSET ${offset}
+      ORDER BY cp.created_at DESC LIMIT ${limit} OFFSET ${offset}
     `);
-
     const [totalRow] = await db.execute(sql`SELECT COUNT(*) as c FROM crypto_payments`);
 
-    res.json({
-      logs:  rows.rows,
-      total: Number((totalRow.rows[0] as any).c),
-      page,
-      pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit),
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+    res.json({ logs: rows.rows, total: Number((totalRow.rows[0] as any).c), page, pages: Math.ceil(Number((totalRow.rows[0] as any).c) / limit) });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── GET /api/admin/db/tables ──────────────────────────────────────────────────
@@ -227,16 +240,13 @@ router.get('/logs', async (req, res) => {
 router.get('/db/tables', async (_req, res) => {
   try {
     const result = await db.execute(sql`
-      SELECT table_name, table_schema
-      FROM information_schema.tables
+      SELECT table_name, table_schema FROM information_schema.tables
       WHERE table_schema NOT IN ('pg_catalog','information_schema','stripe')
         AND table_type = 'BASE TABLE'
       ORDER BY table_schema, table_name
     `);
     res.json({ tables: result.rows });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── GET /api/admin/db/tables/:table ──────────────────────────────────────────
@@ -244,54 +254,66 @@ router.get('/db/tables', async (_req, res) => {
 router.get('/db/tables/:table', async (req, res) => {
   try {
     const { table } = req.params;
-    const page   = Math.max(1, Number(req.query.page)  || 1);
+    const page   = Math.max(1, Number(req.query.page)   || 1);
     const limit  = Math.min(100, Number(req.query.limit) || 25);
     const offset = (page - 1) * limit;
 
-    if (!/^[a-z_][a-z0-9_]*$/i.test(table)) {
+    if (!/^[a-z_][a-z0-9_]*$/i.test(table))
       return res.status(400).json({ error: 'Invalid table name' });
-    }
 
-    const cols = await db.execute(sql`
-      SELECT column_name, data_type, is_nullable
-      FROM information_schema.columns
-      WHERE table_name = ${table} AND table_schema = 'public'
-      ORDER BY ordinal_position
-    `);
+    const cols    = await db.execute(sql`SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ${table} AND table_schema = 'public' ORDER BY ordinal_position`);
+    const rows    = await db.execute(sql.raw(`SELECT * FROM "${table}" LIMIT ${limit} OFFSET ${offset}`));
+    const totResult = await db.execute(sql.raw(`SELECT COUNT(*) as c FROM "${table}"`));
+    const total   = Number((totResult.rows[0] as any)?.c ?? 0);
 
-    const rows     = await db.execute(sql.raw(`SELECT * FROM "${table}" LIMIT ${limit} OFFSET ${offset}`));
-    const [totRow] = await db.execute(sql.raw(`SELECT COUNT(*) as c FROM "${table}"`));
-
-    res.json({
-      columns: cols.rows,
-      rows:    rows.rows,
-      total:   Number((totRow.rows[0] as any).c),
-      page,
-      pages:   Math.ceil(Number((totRow.rows[0] as any).c) / limit),
-    });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
+    res.json({ columns: cols.rows, rows: rows.rows, total, page, pages: Math.ceil(total / limit) });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 // ── GET /api/admin/settings ───────────────────────────────────────────────────
 
-router.get('/settings', (_req, res) => {
-  const mask = (v?: string) => v ? '••••••' + v.slice(-4) : '';
-  res.json({
-    ADMIN_EMAIL:         process.env.ADMIN_EMAIL ? mask(process.env.ADMIN_EMAIL) : '',
-    ADMIN_PASSWORD:      process.env.ADMIN_PASSWORD ? '••••••••' : '',
-    CRYPTO_BTC_ADDRESS:  process.env.CRYPTO_BTC_ADDRESS  ? mask(process.env.CRYPTO_BTC_ADDRESS)  : '',
-    CRYPTO_LTC_ADDRESS:  process.env.CRYPTO_LTC_ADDRESS  ? mask(process.env.CRYPTO_LTC_ADDRESS)  : '',
-    CRYPTO_USDT_ADDRESS: process.env.CRYPTO_USDT_ADDRESS ? mask(process.env.CRYPTO_USDT_ADDRESS) : '',
-    PAYPAL_SANDBOX:      process.env.PAYPAL_SANDBOX ?? 'false',
-    NODE_ENV:            process.env.NODE_ENV ?? 'development',
-    cryptoConfigured: {
-      btc:  !!process.env.CRYPTO_BTC_ADDRESS,
-      ltc:  !!process.env.CRYPTO_LTC_ADDRESS,
-      usdt: !!process.env.CRYPTO_USDT_ADDRESS,
-    },
-  });
+router.get('/settings', async (_req, res) => {
+  try {
+    const [btc, ltc, usdt, paypalSandbox, paypalClientId] = await Promise.all([
+      getSetting('CRYPTO_BTC_ADDRESS'),
+      getSetting('CRYPTO_LTC_ADDRESS'),
+      getSetting('CRYPTO_USDT_ADDRESS'),
+      getSetting('PAYPAL_SANDBOX'),
+      getSetting('PAYPAL_CLIENT_ID'),
+    ]);
+
+    res.json({
+      ADMIN_EMAIL:         process.env.ADMIN_EMAIL    ? '••••' + process.env.ADMIN_EMAIL.slice(-6)    : '',
+      ADMIN_PASSWORD:      process.env.ADMIN_PASSWORD ? '••••••••' : '',
+      CRYPTO_BTC_ADDRESS:  btc  ?? process.env.CRYPTO_BTC_ADDRESS  ?? '',
+      CRYPTO_LTC_ADDRESS:  ltc  ?? process.env.CRYPTO_LTC_ADDRESS  ?? '',
+      CRYPTO_USDT_ADDRESS: usdt ?? process.env.CRYPTO_USDT_ADDRESS ?? '',
+      PAYPAL_SANDBOX:      paypalSandbox ?? process.env.PAYPAL_SANDBOX ?? 'false',
+      PAYPAL_CLIENT_ID:    paypalClientId ?? '',
+      NODE_ENV:            process.env.NODE_ENV ?? 'development',
+      cryptoConfigured: {
+        btc:  !!(btc  ?? process.env.CRYPTO_BTC_ADDRESS),
+        ltc:  !!(ltc  ?? process.env.CRYPTO_LTC_ADDRESS),
+        usdt: !!(usdt ?? process.env.CRYPTO_USDT_ADDRESS),
+      },
+    });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── PUT /api/admin/settings ───────────────────────────────────────────────────
+
+router.put('/settings', async (req, res) => {
+  try {
+    const allowed = ['CRYPTO_BTC_ADDRESS','CRYPTO_LTC_ADDRESS','CRYPTO_USDT_ADDRESS','PAYPAL_SANDBOX','PAYPAL_CLIENT_ID'];
+    const updates = req.body as Record<string, string>;
+
+    for (const [key, value] of Object.entries(updates)) {
+      if (!allowed.includes(key)) continue;
+      await setSetting(key, String(value).trim());
+    }
+
+    res.json({ ok: true, message: 'Settings saved' });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
 export default router;
