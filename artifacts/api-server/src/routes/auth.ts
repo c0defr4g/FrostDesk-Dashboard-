@@ -104,7 +104,19 @@ router.get("/me", async (req: Request, res: Response) => {
   try {
     const user = await storage.getUser(sessionUser.id);
 
-    if (user?.stripeSubscriptionId) {
+    if (user?.cryptoPaymentId) {
+      // Check crypto payment status
+      const { cryptoPaymentsTable } = await import('@workspace/db');
+      const { eq } = await import('drizzle-orm');
+      const [cryptoPay] = await db.select().from(cryptoPaymentsTable)
+        .where(eq(cryptoPaymentsTable.id, user.cryptoPaymentId));
+      if (cryptoPay?.status === 'paid') {
+        plan = 'premium';
+        provider = 'crypto' as any;
+        subscriptionStatus = 'active';
+        subscriptionStart = cryptoPay.createdAt?.toISOString() ?? null;
+      }
+    } else if (user?.stripeSubscriptionId) {
       // Check Stripe subscription
       const result = await db.execute(
         sql`SELECT status, current_period_start, current_period_end, created

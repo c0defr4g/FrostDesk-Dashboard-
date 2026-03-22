@@ -1,26 +1,26 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
-import { Check, Zap, Crown, Loader2, Star, CreditCard, LogIn } from "lucide-react";
+import { Check, Zap, Crown, Loader2, Star, LogIn, Bitcoin, Copy, CheckCheck, Clock, RefreshCw, ShieldCheck } from "lucide-react";
 import { ServerLayout } from "@/components/layout/ServerLayout";
 
-interface Price {
-  id: string;
-  unit_amount: number;
-  currency: string;
-  recurring: { interval: string } | null;
-}
+// ── Types ──────────────────────────────────────────────────────────────────────
 
-interface StripeProduct {
-  id: string;
-  name: string;
-  metadata: Record<string, string>;
-  prices: Price[];
+type CoinType = 'btc' | 'ltc' | 'usdt';
+type PayMethod = 'crypto' | 'paypal';
+
+interface CryptoPayment {
+  paymentId:   string;
+  address:     string;
+  amountCrypto: string;
+  coin:        CoinType;
+  network:     string;
+  expiresAt:   string;
 }
 
 interface SubStatus {
   plan: "free" | "premium";
-  provider: "stripe" | "paypal" | null;
+  provider: "stripe" | "paypal" | "crypto" | null;
   subscription: any;
 }
 
@@ -29,6 +29,10 @@ interface PayPalConfig {
   planId:   string | null;
   enabled:  boolean;
 }
+
+interface CryptoConfig { btc: boolean; ltc: boolean; usdt: boolean; }
+
+// ── Static data ───────────────────────────────────────────────────────────────
 
 const FREE_FEATURES = [
   "Up to 1 ticket panel",
@@ -49,25 +53,216 @@ const PREMIUM_FEATURES = [
   "Advanced analytics",
 ];
 
+const COIN_META: Record<CoinType, { label: string; color: string; bg: string; icon: string }> = {
+  btc:  { label: "Bitcoin",  color: "text-orange-400",  bg: "bg-orange-500/10 border-orange-500/30",  icon: "₿" },
+  ltc:  { label: "Litecoin", color: "text-blue-400",    bg: "bg-blue-500/10 border-blue-500/30",      icon: "Ł" },
+  usdt: { label: "USDT",     color: "text-green-400",   bg: "bg-green-500/10 border-green-500/30",    icon: "₮" },
+};
+
 const PENDING_KEY = "frostpanel_pending_paypal_sub";
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function formatCountdown(expiresAt: string) {
+  const ms = new Date(expiresAt).getTime() - Date.now();
+  if (ms <= 0) return "Expired";
+  const m = Math.floor(ms / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function QRCode({ data, size = 140 }: { data: string; size?: number }) {
+  const url = `https://api.qrserver.com/v1/create-qr-code/?data=${encodeURIComponent(data)}&size=${size}x${size}&margin=8&color=ffffff&bgcolor=1a1a2e`;
+  return (
+    <img
+      src={url}
+      alt="QR Code"
+      width={size}
+      height={size}
+      className="rounded-xl border border-white/10"
+    />
+  );
+}
+
+function CopyBtn({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <button
+      onClick={copy}
+      className="shrink-0 p-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+      title="Copy"
+    >
+      {copied
+        ? <CheckCheck className="w-3.5 h-3.5 text-green-400" />
+        : <Copy className="w-3.5 h-3.5 text-muted-foreground" />}
+    </button>
+  );
+}
+
+// ── Crypto payment modal ───────────────────────────────────────────────────────
+
+function CryptoPaymentPanel({
+  payment,
+  onConfirmed,
+  onExpired,
+  apiBase,
+}: {
+  payment: CryptoPayment;
+  onConfirmed: (txHash?: string) => void;
+  onExpired: () => void;
+  apiBase: string;
+}) {
+  const [countdown, setCountdown] = useState(formatCountdown(payment.expiresAt));
+  const [checking,  setChecking]  = useState(false);
+  const meta = COIN_META[payment.coin];
+
+  // Countdown timer
+  useEffect(() => {
+    const t = setInterval(() => {
+      const val = formatCountdown(payment.expiresAt);
+      setCountdown(val);
+      if (val === "Expired") onExpired();
+    }, 1000);
+    return () => clearInterval(t);
+  }, [payment.expiresAt]);
+
+  // Poll backend every 30 s
+  useEffect(() => {
+    const poll = async () => {
+      try {
+        const res  = await fetch(`${apiBase}/api/crypto/payment/${payment.paymentId}`, { credentials: "include" });
+        const data = await res.json();
+        if (data.status === 'paid')    onConfirmed(data.txHash);
+        if (data.status === 'expired') onExpired();
+      } catch { /* ignore */ }
+    };
+    const t = setInterval(poll, 30_000);
+    return () => clearInterval(t);
+  }, [payment.paymentId]);
+
+  const handleManualCheck = async () => {
+    setChecking(true);
+    try {
+      const res  = await fetch(`${apiBase}/api/crypto/payment/${payment.paymentId}`, { credentials: "include" });
+      const data = await res.json();
+      if (data.status === 'paid')    onConfirmed(data.txHash);
+      if (data.status === 'expired') onExpired();
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-card overflow-hidden">
+      {/* Header */}
+      <div className={`px-5 py-4 flex items-center justify-between border-b border-white/[0.06] ${meta.bg} bg-opacity-50`}>
+        <div className="flex items-center gap-3">
+          <span className={`text-2xl font-black ${meta.color}`}>{meta.icon}</span>
+          <div>
+            <p className={`font-semibold text-sm ${meta.color}`}>{meta.label} Payment</p>
+            <p className="text-xs text-muted-foreground">{payment.network}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Clock className="w-3.5 h-3.5" />
+          <span className={countdown === "Expired" ? "text-red-400" : ""}>{countdown}</span>
+        </div>
+      </div>
+
+      <div className="p-5 space-y-5">
+        {/* Amount + QR side by side */}
+        <div className="flex gap-4 items-start">
+          <div className="flex-1 space-y-4">
+            {/* Amount */}
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+              <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1">Exact Amount to Send</p>
+              <div className="flex items-center gap-2">
+                <p className={`text-xl font-black ${meta.color}`}>
+                  {payment.amountCrypto} {payment.coin.toUpperCase()}
+                </p>
+                <CopyBtn text={payment.amountCrypto} />
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">≈ $0.10 USD</p>
+            </div>
+
+            {/* Network warning */}
+            <div className="rounded-xl border border-yellow-500/20 bg-yellow-500/5 px-4 py-3 flex gap-2 items-start">
+              <ShieldCheck className="w-4 h-4 text-yellow-400 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold text-yellow-400">Network: {payment.network}</p>
+                <p className="text-xs text-yellow-400/70 mt-0.5">
+                  {payment.coin === 'usdt'
+                    ? 'Only send via TRC20 network. Do NOT use ERC20 or BEP20.'
+                    : `Send only on the ${meta.label} network.`}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* QR */}
+          <QRCode data={payment.address} size={120} />
+        </div>
+
+        {/* Address */}
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+          <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-2">Wallet Address</p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-mono text-white break-all flex-1">{payment.address}</p>
+            <CopyBtn text={payment.address} />
+          </div>
+        </div>
+
+        {/* Instruction */}
+        <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
+          <p className="text-xs text-primary/90 font-medium">
+            Send the exact amount to this address. Payment will be confirmed automatically within 1–5 minutes after the blockchain confirms the transaction.
+          </p>
+        </div>
+
+        {/* Check manually */}
+        <button
+          onClick={handleManualCheck}
+          disabled={checking}
+          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm text-muted-foreground hover:text-white transition-colors disabled:opacity-50"
+        >
+          {checking
+            ? <Loader2 className="w-4 h-4 animate-spin" />
+            : <RefreshCw className="w-4 h-4" />}
+          Check Payment Status
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function Subscription() {
   const { guildId } = useParams<{ guildId: string }>();
   const [, navigate]  = useLocation();
   const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
 
-  const [status,          setStatus]          = useState<SubStatus | null>(null);
-  const [stripeProducts,  setStripeProducts]  = useState<StripeProduct[]>([]);
-  const [paypalConfig,    setPaypalConfig]    = useState<PayPalConfig | null>(null);
-  const [loading,         setLoading]         = useState(true);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
-  const [portalLoading,   setPortalLoading]   = useState(false);
-  const [paymentMode,     setPaymentMode]     = useState<"stripe" | "paypal">("stripe");
-  const [error,           setError]           = useState<string | null>(null);
-  const [success,         setSuccess]         = useState<string | null>(null);
-  const [sessionExpired,  setSessionExpired]  = useState(false);
+  const [status,        setStatus]        = useState<SubStatus | null>(null);
+  const [paypalConfig,  setPaypalConfig]  = useState<PayPalConfig | null>(null);
+  const [cryptoConfig,  setCryptoConfig]  = useState<CryptoConfig | null>(null);
+  const [loading,       setLoading]       = useState(true);
+  const [paymentMode,   setPaymentMode]   = useState<PayMethod>('crypto');
+  const [selectedCoin,  setSelectedCoin]  = useState<CoinType | null>(null);
+  const [cryptoPayment, setCryptoPayment] = useState<CryptoPayment | null>(null);
+  const [creatingPay,   setCreatingPay]   = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [error,         setError]         = useState<string | null>(null);
+  const [success,       setSuccess]       = useState<string | null>(null);
+  const [sessionExpired,setSessionExpired]= useState(false);
 
-  const activatePayPalSub = async (subscriptionId: string): Promise<boolean> => {
+  // ── Load subscription status ─────────────────────────────────────────────
+
+  const activatePayPal = async (subscriptionId: string): Promise<boolean> => {
     const res  = await fetch(`${apiBase}/api/paypal/subscription-approved`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -75,7 +270,6 @@ export default function Subscription() {
     });
     const data = await res.json();
     if (res.status === 401) {
-      // Session expired — save sub ID and ask user to log in
       sessionStorage.setItem(PENDING_KEY, subscriptionId);
       setSessionExpired(true);
       return false;
@@ -94,21 +288,22 @@ export default function Subscription() {
     const load = async () => {
       setLoading(true);
       try {
-        const [stripeSubRes, paypalSubRes, prodRes, ppConfigRes] = await Promise.all([
-          fetch(`${apiBase}/api/stripe/subscription`,        { credentials: "include" }),
+        const [paypalSubRes, ppConfigRes, cryptoConfigRes, stripeSubRes] = await Promise.all([
           fetch(`${apiBase}/api/paypal/subscription`,        { credentials: "include" }),
-          fetch(`${apiBase}/api/stripe/products-with-prices`,{ credentials: "include" }),
           fetch(`${apiBase}/api/paypal/config`,              { credentials: "include" }),
+          fetch(`${apiBase}/api/crypto/config`,              { credentials: "include" }),
+          fetch(`${apiBase}/api/stripe/subscription`,        { credentials: "include" }),
         ]);
 
-        const [stripeSub, paypalSub, products, ppConfig] = await Promise.all([
-          stripeSubRes.ok ? stripeSubRes.json() : null,
-          paypalSubRes.ok ? paypalSubRes.json() : null,
-          prodRes.ok      ? prodRes.json()      : null,
-          ppConfigRes.ok  ? ppConfigRes.json()  : null,
+        const [paypalSub, ppConfig, cryptoCfg, stripeSub] = await Promise.all([
+          paypalSubRes.ok  ? paypalSubRes.json()  : null,
+          ppConfigRes.ok   ? ppConfigRes.json()   : null,
+          cryptoConfigRes.ok ? cryptoConfigRes.json() : null,
+          stripeSubRes.ok  ? stripeSubRes.json()  : null,
         ]);
 
-        if (ppConfig) setPaypalConfig(ppConfig);
+        if (ppConfig)    setPaypalConfig(ppConfig);
+        if (cryptoCfg)   setCryptoConfig(cryptoCfg);
 
         if (paypalSub?.plan === "premium") {
           setStatus({ plan: "premium", provider: "paypal", subscription: paypalSub.subscription });
@@ -117,14 +312,11 @@ export default function Subscription() {
         } else {
           setStatus({ plan: "free", provider: null, subscription: null });
 
-          // Check for a pending PayPal sub from before a session expiry
           const pendingSub = sessionStorage.getItem(PENDING_KEY);
-          if (pendingSub && stripeSubRes.status !== 401) {
-            await activatePayPalSub(pendingSub);
+          if (pendingSub && paypalSubRes.status !== 401) {
+            await activatePayPal(pendingSub);
           }
         }
-
-        if (products?.data) setStripeProducts(products.data);
       } catch {
         setError("Could not load subscription info. Please try again.");
       } finally {
@@ -134,46 +326,40 @@ export default function Subscription() {
     load();
   }, [apiBase]);
 
-  const premiumProduct  = stripeProducts.find(p => p.name.toLowerCase().includes("premium") || p.metadata?.tier === "premium");
-  const premiumPrice    = premiumProduct?.prices?.find(p => p.recurring?.interval === "month");
+  // ── Crypto payment ────────────────────────────────────────────────────────
 
-  const handleStripeCheckout = async () => {
-    if (!premiumPrice) return;
-    setCheckoutLoading(true);
+  const handleCreateCryptoPayment = async (coin: CoinType) => {
     setError(null);
+    setCreatingPay(true);
+    setSelectedCoin(coin);
     try {
-      const res  = await fetch(`${apiBase}/api/stripe/checkout`, {
+      const res  = await fetch(`${apiBase}/api/crypto/create-payment`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ priceId: premiumPrice.id }),
+        body: JSON.stringify({ coin, planId: "premium" }),
       });
       const data = await res.json();
-      if (data.url) window.location.href = data.url;
-      else setError(data.error ?? "Failed to start checkout");
+      if (res.status === 401) { setSessionExpired(true); return; }
+      if (!res.ok) { setError(data.error ?? "Failed to create payment"); return; }
+      setCryptoPayment(data);
     } catch {
-      setError("Checkout failed. Please try again.");
+      setError("Failed to create crypto payment. Please try again.");
     } finally {
-      setCheckoutLoading(false);
+      setCreatingPay(false);
     }
   };
 
-  const handleStripePortal = async () => {
-    setPortalLoading(true); setError(null);
-    try {
-      const res  = await fetch(`${apiBase}/api/stripe/portal`, { method: "POST", credentials: "include" });
-      const data = await res.json();
-      if (data.url) window.location.href = data.url;
-      else setError(data.error ?? "Failed to open billing portal");
-    } catch {
-      setError("Failed to open billing portal.");
-    } finally {
-      setPortalLoading(false);
-    }
+  const handleCryptoConfirmed = (txHash?: string) => {
+    setStatus({ plan: "premium", provider: "crypto", subscription: { txHash } });
+    setCryptoPayment(null);
+    setSuccess("🎉 Crypto payment confirmed! Premium activated.");
   };
+
+  // ── PayPal ────────────────────────────────────────────────────────────────
 
   const handlePayPalApproval = async (subscriptionId: string) => {
     setError(null);
-    await activatePayPalSub(subscriptionId);
+    await activatePayPal(subscriptionId);
   };
 
   const handlePayPalCancel = async () => {
@@ -188,27 +374,31 @@ export default function Subscription() {
         setError(data.error ?? "Failed to cancel");
       }
     } catch {
-      setError("Failed to cancel PayPal subscription.");
+      setError("Failed to cancel.");
     } finally {
       setPortalLoading(false);
     }
   };
 
-  const handleLogin = () => {
-    window.location.href = `${apiBase}/api/auth/discord`;
-  };
+  // ── Computed ──────────────────────────────────────────────────────────────
 
-  const isPremium     = status?.plan === "premium";
-  const isPayPalPro   = isPremium && status?.provider === "paypal";
-  const isStripePro   = isPremium && status?.provider === "stripe";
-  const ppEnabled     = paypalConfig?.enabled && !!paypalConfig.clientId && !!paypalConfig.planId;
+  const isPremium   = status?.plan === "premium";
+  const isPayPalPro = isPremium && status?.provider === "paypal";
+  const ppEnabled   = paypalConfig?.enabled && !!paypalConfig.clientId && !!paypalConfig.planId;
+  const cryptoCoins = (cryptoConfig
+    ? (Object.entries(cryptoConfig) as [CoinType, boolean][]).filter(([, v]) => v).map(([k]) => k)
+    : []) as CoinType[];
+  const cryptoEnabled = cryptoCoins.length > 0;
 
-  const formatPrice = (amount: number) =>
-    `$${amount / 100 % 1 === 0 ? (amount / 100).toFixed(0) : (amount / 100).toFixed(2)}`;
+  const availableMethods: PayMethod[] = [
+    ...(cryptoEnabled ? ['crypto' as PayMethod] : []),
+    ...(ppEnabled     ? ['paypal' as PayMethod] : []),
+  ];
 
   return (
     <ServerLayout guildId={guildId ?? ""}>
     <div className="max-w-4xl mx-auto space-y-8">
+
       {/* Header */}
       <div className="space-y-1">
         <div className="flex items-center gap-2 flex-wrap">
@@ -226,15 +416,13 @@ export default function Subscription() {
         <p className="text-sm text-muted-foreground">Manage your FrostPanel plan and billing.</p>
       </div>
 
-      {/* Session expired — pending PayPal activation */}
+      {/* Session expired */}
       {sessionExpired && (
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 px-5 py-4 space-y-3">
           <p className="text-sm font-semibold text-yellow-400">Payment received — please log in to activate</p>
-          <p className="text-xs text-yellow-400/80">
-            Your PayPal payment was successful. Your session expired during checkout. Log in again and your Premium subscription will activate automatically.
-          </p>
+          <p className="text-xs text-yellow-400/80">Your session expired during checkout. Log back in to complete activation.</p>
           <button
-            onClick={handleLogin}
+            onClick={() => { window.location.href = `${apiBase}/api/auth/discord`; }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-yellow-500/20 hover:bg-yellow-500/30 border border-yellow-500/30 text-sm font-semibold text-yellow-300 transition-colors"
           >
             <LogIn className="w-4 h-4" /> Log In to Activate
@@ -251,7 +439,7 @@ export default function Subscription() {
         </div>
       ) : (
         <>
-          {/* Active plan banner */}
+          {/* Premium active banner */}
           {isPremium && (
             <div className="rounded-2xl border border-primary/20 bg-primary/5 p-5">
               <div className="flex items-center justify-between flex-wrap gap-4">
@@ -262,39 +450,29 @@ export default function Subscription() {
                   <div>
                     <p className="font-semibold text-white">Premium Plan Active</p>
                     <p className="text-xs text-muted-foreground">
-                      via {status?.provider === "paypal" ? "PayPal" : "Stripe / Credit card"}
+                      via {status?.provider === "paypal" ? "PayPal"
+                         : status?.provider === "crypto" ? "Crypto"
+                         : "Credit card (Stripe)"}
                     </p>
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  {isStripePro && (
-                    <button
-                      onClick={handleStripePortal}
-                      disabled={portalLoading}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-medium text-white transition-colors disabled:opacity-50"
-                    >
-                      {portalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                      Manage Billing
-                    </button>
-                  )}
-                  {isPayPalPro && (
-                    <button
-                      onClick={handlePayPalCancel}
-                      disabled={portalLoading}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-sm font-medium text-red-400 transition-colors disabled:opacity-50"
-                    >
-                      {portalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-                      Cancel PayPal Sub
-                    </button>
-                  )}
-                </div>
+                {isPayPalPro && (
+                  <button
+                    onClick={handlePayPalCancel}
+                    disabled={portalLoading}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-sm font-medium text-red-400 transition-colors disabled:opacity-50"
+                  >
+                    {portalLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                    Cancel PayPal Sub
+                  </button>
+                )}
               </div>
             </div>
           )}
 
           {/* Plans grid */}
           <div className="grid md:grid-cols-2 gap-5">
-            {/* Free */}
+            {/* Free card */}
             <div className={`relative rounded-2xl border p-6 flex flex-col gap-5 ${!isPremium ? "border-white/20 bg-card" : "border-white/10 bg-card/50"}`}>
               {!isPremium && (
                 <span className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full bg-white/10 text-muted-foreground border border-white/10">
@@ -326,7 +504,7 @@ export default function Subscription() {
               </button>
             </div>
 
-            {/* Premium */}
+            {/* Premium card */}
             <div className={`relative rounded-2xl border p-6 flex flex-col gap-5 overflow-hidden ${isPremium ? "border-primary/40 bg-primary/5" : "border-primary/30 bg-gradient-to-br from-primary/10 via-primary/5 to-card"}`}>
               <div className="absolute inset-0 pointer-events-none rounded-2xl ring-1 ring-inset ring-primary/20" />
               {isPremium && (
@@ -346,9 +524,7 @@ export default function Subscription() {
                     </span>
                   </div>
                   <div className="flex items-baseline gap-1 mt-1">
-                    <span className="text-3xl font-black text-white">
-                      {premiumPrice ? formatPrice(premiumPrice.unit_amount) : "$0.10"}
-                    </span>
+                    <span className="text-3xl font-black text-white">$0.10</span>
                     <span className="text-sm text-muted-foreground">/month</span>
                   </div>
                 </div>
@@ -367,71 +543,100 @@ export default function Subscription() {
                 <div className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3 text-center">
                   <p className="text-sm font-semibold text-primary">You're on Premium</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Paid via {status?.provider === "paypal" ? "PayPal" : "credit card (Stripe)"}
+                    Paid via {status?.provider === "paypal" ? "PayPal"
+                             : status?.provider === "crypto" ? "Cryptocurrency"
+                             : "credit card (Stripe)"}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {/* Payment method tabs */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setPaymentMode("stripe")}
-                      className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                        paymentMode === "stripe"
-                          ? "bg-primary text-white border-primary shadow-lg shadow-primary/20"
-                          : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                      }`}
-                    >
-                      <CreditCard className="w-3.5 h-3.5" /> Visa / Card
-                    </button>
-                    {ppEnabled && (
-                      <button
-                        onClick={() => setPaymentMode("paypal")}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                          paymentMode === "paypal"
-                            ? "bg-[#003087] text-white border-[#003087]"
-                            : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                        }`}
-                      >
-                        <PayPalLogo /> PayPal
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Stripe checkout button */}
-                  {paymentMode === "stripe" && (
-                    <button
-                      onClick={handleStripeCheckout}
-                      disabled={!premiumPrice || checkoutLoading}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-semibold text-white shadow-lg shadow-primary/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {checkoutLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CreditCard className="w-4 h-4" />}
-                      {!premiumPrice ? "Loading..." : `Pay ${formatPrice(premiumPrice.unit_amount)}/mo with Card`}
-                    </button>
+                  {availableMethods.length > 1 && (
+                    <div className="flex gap-2">
+                      {cryptoEnabled && (
+                        <button
+                          onClick={() => { setPaymentMode('crypto'); setCryptoPayment(null); setSelectedCoin(null); setError(null); }}
+                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                            paymentMode === 'crypto'
+                              ? "bg-orange-500/20 text-orange-300 border-orange-500/40"
+                              : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
+                          }`}
+                        >
+                          <Bitcoin className="w-3.5 h-3.5" /> Pay with Crypto
+                        </button>
+                      )}
+                      {ppEnabled && (
+                        <button
+                          onClick={() => { setPaymentMode('paypal'); setCryptoPayment(null); setSelectedCoin(null); setError(null); }}
+                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
+                            paymentMode === 'paypal'
+                              ? "bg-[#003087]/40 text-blue-300 border-[#003087]/60"
+                              : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
+                          }`}
+                        >
+                          <PayPalLogo /> PayPal
+                        </button>
+                      )}
+                    </div>
                   )}
 
-                  {/* PayPal subscription button */}
-                  {paymentMode === "paypal" && ppEnabled && paypalConfig && (
+                  {/* ── Crypto flow ── */}
+                  {(paymentMode === 'crypto' || availableMethods.length === 1 && cryptoEnabled) && (
+                    <div className="space-y-3">
+                      {!cryptoPayment ? (
+                        <>
+                          <p className="text-xs text-muted-foreground text-center">Choose your cryptocurrency:</p>
+                          <div className="grid grid-cols-3 gap-2">
+                            {cryptoCoins.map(coin => {
+                              const m = COIN_META[coin];
+                              return (
+                                <button
+                                  key={coin}
+                                  onClick={() => handleCreateCryptoPayment(coin)}
+                                  disabled={creatingPay}
+                                  className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border font-semibold transition-all text-sm
+                                    ${m.bg} ${m.color} hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed`}
+                                >
+                                  {creatingPay && selectedCoin === coin
+                                    ? <Loader2 className="w-5 h-5 animate-spin" />
+                                    : <span className="text-xl">{m.icon}</span>}
+                                  <span className="text-[11px] font-bold">{coin.toUpperCase()}</span>
+                                  <span className="text-[10px] opacity-70">{m.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      ) : (
+                        <CryptoPaymentPanel
+                          payment={cryptoPayment}
+                          apiBase={apiBase}
+                          onConfirmed={handleCryptoConfirmed}
+                          onExpired={() => { setCryptoPayment(null); setSelectedCoin(null); setError("Payment expired. Please start a new payment."); }}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {/* ── PayPal flow ── */}
+                  {paymentMode === 'paypal' && ppEnabled && paypalConfig && (
                     <div className="rounded-xl overflow-hidden">
-                      <PayPalScriptProvider
-                        options={{
-                          clientId: paypalConfig.clientId!,
-                          vault: true,
-                          intent: "subscription",
-                        }}
-                      >
+                      <PayPalScriptProvider options={{ clientId: paypalConfig.clientId!, vault: true, intent: "subscription" }}>
                         <PayPalButtons
                           style={{ layout: "horizontal", color: "gold", shape: "rect", label: "subscribe", height: 40 }}
-                          createSubscription={(_data, actions) =>
-                            actions.subscription.create({ plan_id: paypalConfig.planId! })
-                          }
-                          onApprove={(data) => {
-                            if (data.subscriptionID) handlePayPalApproval(data.subscriptionID);
-                          }}
+                          createSubscription={(_d, actions) => actions.subscription.create({ plan_id: paypalConfig.planId! })}
+                          onApprove={(data) => { if (data.subscriptionID) handlePayPalApproval(data.subscriptionID); }}
                           onError={(err) => setError("PayPal error: " + String(err))}
                           onCancel={() => setError("PayPal payment cancelled.")}
                         />
                       </PayPalScriptProvider>
+                    </div>
+                  )}
+
+                  {/* If no payment methods configured */}
+                  {!cryptoEnabled && !ppEnabled && (
+                    <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-center">
+                      <p className="text-xs text-muted-foreground">Payment methods not yet configured.</p>
                     </div>
                   )}
                 </div>
@@ -440,7 +645,7 @@ export default function Subscription() {
           </div>
 
           <p className="text-center text-xs text-muted-foreground">
-            Secure payments via Stripe (Visa, Mastercard, all major cards) or PayPal. Cancel anytime.
+            Secure payments via Cryptocurrency (BTC / LTC / USDT TRC20) or PayPal. Cancel anytime.
           </p>
         </>
       )}

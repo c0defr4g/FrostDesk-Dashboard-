@@ -1,4 +1,5 @@
-import { pgTable, text, integer, boolean, timestamp, json } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, boolean, timestamp, json, numeric } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -8,6 +9,7 @@ export const usersTable = pgTable("users", {
   stripeCustomerId:      text("stripe_customer_id"),
   stripeSubscriptionId:  text("stripe_subscription_id"),
   paypalSubscriptionId:  text("paypal_subscription_id"),
+  cryptoPaymentId:       text("crypto_payment_id"),
   createdAt:             timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -37,6 +39,20 @@ export const guildSettingsTable = pgTable("guild_settings", {
   embedColor: text("embed_color"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+});
+
+export const cryptoPaymentsTable = pgTable("crypto_payments", {
+  id:            text("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId:        text("user_id").notNull(),
+  planId:        text("plan_id"),
+  coin:          text("coin").notNull(),          // btc | ltc | usdt
+  amountUsd:     numeric("amount_usd").notNull(),
+  amountCrypto:  text("amount_crypto").notNull(),
+  address:       text("address").notNull(),
+  status:        text("status").notNull().default("pending"), // pending | paid | expired
+  txHash:        text("tx_hash"),
+  createdAt:     timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt:     timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
 export const insertGuildSettingsSchema = createInsertSchema(guildSettingsTable);

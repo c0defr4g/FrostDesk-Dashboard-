@@ -3,6 +3,7 @@ import { logger } from "./lib/logger.js";
 import { startBot } from "./lib/discord-bot.js";
 import { runMigrations } from "stripe-replit-sync";
 import { getStripeSync } from "./stripeClient.js";
+import { startCryptoPoller } from "./cryptoPoller.js";
 
 const rawPort = process.env["PORT"];
 
@@ -51,3 +52,6 @@ await initStripe();
 app.listen(port, () => {
   logger.info({ port }, "FrostDesk API server listening");
 });
+
+// Start background crypto payment poller
+startCryptoPoller(60_000);

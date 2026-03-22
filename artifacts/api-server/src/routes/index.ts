@@ -7,6 +7,7 @@ import ticketsRouter from "./tickets.js";
 import transcriptsRouter from "./transcripts.js";
 import stripeRouter from "./stripe.js";
 import paypalRouter from "./paypal.js";
+import cryptoRouter from "./crypto.js";
 
 const router = Router();
 
@@ -18,5 +19,6 @@ router.use("/guilds/:guildId/tickets", ticketsRouter);
 router.use("/guilds/:guildId/transcripts", transcriptsRouter);
 router.use("/stripe", stripeRouter);
 router.use("/paypal", paypalRouter);
+router.use("/crypto", cryptoRouter);
 
 export default router;
