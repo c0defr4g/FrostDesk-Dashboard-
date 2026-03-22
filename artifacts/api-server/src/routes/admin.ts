@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db, usersTable, cryptoPaymentsTable, guildSettingsTable } from '@workspace/db';
 import { sql, count } from 'drizzle-orm';
 import { timingSafeEqual } from 'crypto';
+import { sendBlacklistDM, sendUnblacklistDM } from '../lib/discord-bot.js';
 
 const router = Router();
 
@@ -196,23 +197,95 @@ router.patch('/users/:id/subscription', async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+function getDashboardUrl(): string {
+  const domain = process.env.REPLIT_DOMAINS?.split(',')[0]
+    ?? process.env.REPLIT_DEV_DOMAIN
+    ?? 'localhost';
+  return `https://${domain}`;
+}
+
+function parseDuration(duration: string): Date | null {
+  if (!duration || duration === 'permanent') return null;
+  const now = Date.now();
+  const map: Record<string, number> = {
+    '1h':  1  * 3600 * 1000,
+    '6h':  6  * 3600 * 1000,
+    '12h': 12 * 3600 * 1000,
+    '1d':  1  * 86400 * 1000,
+    '3d':  3  * 86400 * 1000,
+    '7d':  7  * 86400 * 1000,
+    '30d': 30 * 86400 * 1000,
+  };
+  if (!map[duration]) return null;
+  return new Date(now + map[duration]);
+}
+
 // ── PATCH /api/admin/users/:id/blacklist ──────────────────────────────────────
 
 router.patch('/users/:id/blacklist', async (req, res) => {
   try {
     const { id } = req.params;
-    const { blacklisted, reason } = req.body as { blacklisted: boolean; reason?: string };
+    const { blacklisted, reason, duration } = req.body as {
+      blacklisted: boolean; reason?: string; duration?: string;
+    };
+
+    const expiresAt = blacklisted ? parseDuration(duration ?? 'permanent') : null;
 
     await db.execute(sql`
       UPDATE users
-      SET blacklisted = ${blacklisted}, blacklist_reason = ${reason ?? null}
+      SET blacklisted = ${blacklisted},
+          blacklist_reason = ${reason ?? null},
+          blacklist_expires_at = ${expiresAt}
       WHERE id = ${id}
     `);
 
     const [user] = await db.select().from(usersTable).where(sql`id = ${id}`);
     if (!user) return res.status(404).json({ error: 'User not found' });
 
+    // Send DM via bot
+    const url = getDashboardUrl();
+    if (blacklisted) {
+      sendBlacklistDM(id, reason ?? null, expiresAt, url).catch(() => {});
+    } else {
+      sendUnblacklistDM(id, url).catch(() => {});
+    }
+
     res.json({ success: true, message: blacklisted ? 'User blacklisted' : 'User removed from blacklist' });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// ── POST /api/admin/blacklist/add — add user by Discord ID ────────────────────
+
+router.post('/blacklist/add', async (req, res) => {
+  try {
+    const { userId, reason, duration } = req.body as {
+      userId: string; reason?: string; duration?: string;
+    };
+
+    if (!userId || !/^\d{17,20}$/.test(userId.trim())) {
+      return res.status(400).json({ error: 'Invalid Discord User ID (must be 17-20 digits)' });
+    }
+
+    const uid       = userId.trim();
+    const expiresAt = parseDuration(duration ?? 'permanent');
+
+    // Upsert user row (create if not exists)
+    await db.execute(sql`
+      INSERT INTO users (id, blacklisted, blacklist_reason, blacklist_expires_at, created_at)
+      VALUES (${uid}, true, ${reason ?? null}, ${expiresAt}, NOW())
+      ON CONFLICT (id) DO UPDATE SET
+        blacklisted          = true,
+        blacklist_reason     = ${reason ?? null},
+        blacklist_expires_at = ${expiresAt}
+    `);
+
+    // Send DM
+    const url = getDashboardUrl();
+    sendBlacklistDM(uid, reason ?? null, expiresAt, url).catch(() => {});
+
+    res.json({ success: true, message: `User ${uid} blacklisted`, expiresAt });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 

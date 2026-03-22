@@ -939,6 +939,65 @@ discordClient.on("interactionCreate", async (interaction: Interaction) => {
   }
 });
 
+// ─── Blacklist DM ─────────────────────────────────────────────────────────────
+export async function sendBlacklistDM(
+  userId: string,
+  reason: string | null,
+  expiresAt: Date | null,
+  dashboardUrl: string,
+): Promise<void> {
+  try {
+    const user = await discordClient.users.fetch(userId);
+    const isPermanent = !expiresAt;
+    const expireText  = isPermanent
+      ? '**Permanent**'
+      : `<t:${Math.floor(expiresAt!.getTime() / 1000)}:F> (<t:${Math.floor(expiresAt!.getTime() / 1000)}:R>)`;
+
+    const embed = new EmbedBuilder()
+      .setColor(0xe53e3e)
+      .setTitle('🚫 You have been blacklisted')
+      .setDescription(
+        `You have been **blacklisted** from **FrostPanel**.\n` +
+        `You can no longer access the dashboard or its features.`
+      )
+      .addFields(
+        { name: '📋 Reason',     value: reason?.trim() || 'No reason provided', inline: false },
+        { name: '⏳ Duration',   value: expireText,                              inline: false },
+        { name: '🌐 Dashboard',  value: dashboardUrl,                           inline: false },
+      )
+      .setFooter({ text: 'FrostPanel • If you believe this is a mistake, contact an administrator.' })
+      .setTimestamp();
+
+    await user.send({ embeds: [embed] });
+  } catch (err) {
+    logger.warn({ err, userId }, 'Could not send blacklist DM (user may have DMs disabled)');
+  }
+}
+
+// ─── Unblacklist DM ───────────────────────────────────────────────────────────
+export async function sendUnblacklistDM(
+  userId: string,
+  dashboardUrl: string,
+): Promise<void> {
+  try {
+    const user = await discordClient.users.fetch(userId);
+    const embed = new EmbedBuilder()
+      .setColor(0x48bb78)
+      .setTitle('✅ Blacklist Removed')
+      .setDescription(
+        `Your blacklist on **FrostPanel** has been **lifted**.\n` +
+        `You can now access the dashboard again.`
+      )
+      .addFields({ name: '🌐 Dashboard', value: dashboardUrl, inline: false })
+      .setFooter({ text: 'FrostPanel' })
+      .setTimestamp();
+
+    await user.send({ embeds: [embed] });
+  } catch (err) {
+    logger.warn({ err, userId }, 'Could not send unblacklist DM');
+  }
+}
+
 // ─── Start ───────────────────────────────────────────────────────────────────
 export async function startBot() {
   if (!process.env.DISCORD_BOT_TOKEN) {

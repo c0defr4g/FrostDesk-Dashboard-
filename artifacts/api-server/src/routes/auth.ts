@@ -167,6 +167,34 @@ router.get("/me", async (req: Request, res: Response) => {
     // DB error — return base user without subscription info
   }
 
+  // Check blacklist status
+  let blacklisted       = false;
+  let blacklistReason: string | null = null;
+  let blacklistExpiresAt: string | null = null;
+
+  try {
+    const blRow = await db.execute(sql`
+      SELECT blacklisted, blacklist_reason, blacklist_expires_at
+      FROM users WHERE id = ${sessionUser.id}
+    `);
+    const bl = blRow.rows[0] as any;
+
+    if (bl?.blacklisted) {
+      const expiresAt: Date | null = bl.blacklist_expires_at ? new Date(bl.blacklist_expires_at) : null;
+      if (expiresAt && expiresAt < new Date()) {
+        // Expired — auto-lift the ban
+        await db.execute(sql`
+          UPDATE users SET blacklisted = false, blacklist_expires_at = NULL
+          WHERE id = ${sessionUser.id}
+        `);
+      } else {
+        blacklisted       = true;
+        blacklistReason   = bl.blacklist_reason ?? null;
+        blacklistExpiresAt = expiresAt ? expiresAt.toISOString() : null;
+      }
+    }
+  } catch { /* non-fatal */ }
+
   res.json({
     ...sessionUser,
     discordId: sessionUser.id,
@@ -175,6 +203,9 @@ router.get("/me", async (req: Request, res: Response) => {
     subscriptionStatus,
     subscriptionStart,
     nextBillingDate,
+    blacklisted,
+    blacklistReason,
+    blacklistExpiresAt,
   });
 });
 

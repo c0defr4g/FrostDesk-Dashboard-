@@ -1,9 +1,11 @@
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { useEffect } from "react";
+import { useGetMe } from "@workspace/api-client-react";
+import { BlacklistedPage } from "@/pages/Blacklisted";
 
 import { Landing }           from "@/pages/Landing";
 import { Servers }           from "@/pages/Servers";
@@ -31,8 +33,27 @@ const queryClient = new QueryClient({
   }
 });
 
+// Intercept blacklisted users on any protected route
+function BlacklistGate({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+  const isAdminRoute = location.startsWith("/admin");
+  const isPublicRoute = location === "/" || isAdminRoute;
+  const { data: user } = useGetMe({ query: { enabled: !isPublicRoute, retry: false } });
+
+  if (!isPublicRoute && user && (user as any).blacklisted) {
+    return (
+      <BlacklistedPage
+        reason={(user as any).blacklistReason ?? null}
+        expiresAt={(user as any).blacklistExpiresAt ?? null}
+      />
+    );
+  }
+  return <>{children}</>;
+}
+
 function Router() {
   return (
+    <BlacklistGate>
     <Switch>
       <Route path="/"                                           component={Landing}          />
       <Route path="/servers"                                    component={Servers}          />
@@ -54,6 +75,7 @@ function Router() {
 
       <Route component={NotFound} />
     </Switch>
+    </BlacklistGate>
   );
 }
 
