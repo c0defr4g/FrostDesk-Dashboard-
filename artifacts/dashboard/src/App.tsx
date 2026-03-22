@@ -14,6 +14,7 @@ import { TicketDetails }     from "@/pages/TicketDetails";
 import { Account }           from "@/pages/Account";
 import Subscription          from "@/pages/Subscription";
 
+import AdminLogin     from "@/pages/admin/AdminLogin";
 import AdminOverview  from "@/pages/admin/AdminOverview";
 import AdminUsers     from "@/pages/admin/AdminUsers";
 import AdminLogs      from "@/pages/admin/AdminLogs";
@@ -43,6 +44,7 @@ function Router() {
       <Route path="/servers/:guildId/subscription"              component={Subscription}     />
 
       {/* Admin panel */}
+      <Route path="/admin/login"    component={AdminLogin}    />
       <Route path="/admin"          component={AdminOverview} />
       <Route path="/admin/users"    component={AdminUsers}    />
       <Route path="/admin/logs"     component={AdminLogs}     />
