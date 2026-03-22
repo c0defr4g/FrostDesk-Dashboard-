@@ -14,8 +14,8 @@ const navItems = (guildId: string) => [
   { title: "Tickets",    url: `/servers/${guildId}/tickets`,       icon: Ticket         },
   { title: "Panels",     url: `/servers/${guildId}/panels`,        icon: SquareStack    },
   { title: "Transcripts",   url: `/servers/${guildId}/transcripts`,   icon: FileText    },
-  { title: "Account",       url: `/servers/${guildId}/account`,       icon: UserCircle2 },
   { title: "Subscription",  url: `/servers/${guildId}/subscription`,  icon: CreditCard  },
+  { title: "Account",       url: `/servers/${guildId}/account`,       icon: UserCircle2 },
 ];
 
 function SidebarContent({ guildId, guildName, guildIcon }: AppSidebarProps) {

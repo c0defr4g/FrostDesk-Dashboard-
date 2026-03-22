@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
 import { Check, Zap, Crown, Loader2, Star, CreditCard, LogIn } from "lucide-react";
+import { ServerLayout } from "@/components/layout/ServerLayout";
 
 interface Price {
   id: string;
@@ -206,7 +207,8 @@ export default function Subscription() {
     `$${amount / 100 % 1 === 0 ? (amount / 100).toFixed(0) : (amount / 100).toFixed(2)}`;
 
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-8">
+    <ServerLayout guildId={guildId ?? ""}>
+    <div className="max-w-4xl mx-auto space-y-8">
       {/* Header */}
       <div className="space-y-1">
         <div className="flex items-center gap-2 flex-wrap">
@@ -443,6 +445,7 @@ export default function Subscription() {
         </>
       )}
     </div>
+    </ServerLayout>
   );
 }
 
