@@ -1,13 +1,12 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useLocation } from "wouter";
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
-import { Check, Zap, Crown, Loader2, Star, LogIn, Bitcoin, Copy, CheckCheck, Clock, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Zap, Crown, Loader2, Star, LogIn, Copy, CheckCheck, Clock, RefreshCw, ShieldCheck } from "lucide-react";
 import { ServerLayout } from "@/components/layout/ServerLayout";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 type CoinType = 'btc' | 'ltc' | 'usdt';
-type PayMethod = 'crypto' | 'paypal';
 
 interface CryptoPayment {
   paymentId:   string;
@@ -251,7 +250,6 @@ export default function Subscription() {
   const [paypalConfig,  setPaypalConfig]  = useState<PayPalConfig | null>(null);
   const [cryptoConfig,  setCryptoConfig]  = useState<CryptoConfig | null>(null);
   const [loading,       setLoading]       = useState(true);
-  const [paymentMode,   setPaymentMode]   = useState<PayMethod>('crypto');
   const [selectedCoin,  setSelectedCoin]  = useState<CoinType | null>(null);
   const [cryptoPayment, setCryptoPayment] = useState<CryptoPayment | null>(null);
   const [creatingPay,   setCreatingPay]   = useState(false);
@@ -389,11 +387,6 @@ export default function Subscription() {
     ? (Object.entries(cryptoConfig) as [CoinType, boolean][]).filter(([, v]) => v).map(([k]) => k)
     : []) as CoinType[];
   const cryptoEnabled = cryptoCoins.length > 0;
-
-  const availableMethods: PayMethod[] = [
-    ...(cryptoEnabled ? ['crypto' as PayMethod] : []),
-    ...(ppEnabled     ? ['paypal' as PayMethod] : []),
-  ];
 
   return (
     <ServerLayout guildId={guildId ?? ""}>
@@ -550,76 +543,8 @@ export default function Subscription() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Payment method tabs */}
-                  {availableMethods.length > 1 && (
-                    <div className="flex gap-2">
-                      {cryptoEnabled && (
-                        <button
-                          onClick={() => { setPaymentMode('crypto'); setCryptoPayment(null); setSelectedCoin(null); setError(null); }}
-                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                            paymentMode === 'crypto'
-                              ? "bg-orange-500/20 text-orange-300 border-orange-500/40"
-                              : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                          }`}
-                        >
-                          <Bitcoin className="w-3.5 h-3.5" /> Pay with Crypto
-                        </button>
-                      )}
-                      {ppEnabled && (
-                        <button
-                          onClick={() => { setPaymentMode('paypal'); setCryptoPayment(null); setSelectedCoin(null); setError(null); }}
-                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
-                            paymentMode === 'paypal'
-                              ? "bg-[#003087]/40 text-blue-300 border-[#003087]/60"
-                              : "bg-white/5 text-muted-foreground border-white/10 hover:bg-white/10"
-                          }`}
-                        >
-                          <PayPalLogo /> PayPal
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* ── Crypto flow ── */}
-                  {(paymentMode === 'crypto' || availableMethods.length === 1 && cryptoEnabled) && (
-                    <div className="space-y-3">
-                      {!cryptoPayment ? (
-                        <>
-                          <p className="text-xs text-muted-foreground text-center">Choose your cryptocurrency:</p>
-                          <div className="grid grid-cols-3 gap-2">
-                            {cryptoCoins.map(coin => {
-                              const m = COIN_META[coin];
-                              return (
-                                <button
-                                  key={coin}
-                                  onClick={() => handleCreateCryptoPayment(coin)}
-                                  disabled={creatingPay}
-                                  className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border font-semibold transition-all text-sm
-                                    ${m.bg} ${m.color} hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed`}
-                                >
-                                  {creatingPay && selectedCoin === coin
-                                    ? <Loader2 className="w-5 h-5 animate-spin" />
-                                    : <span className="text-xl">{m.icon}</span>}
-                                  <span className="text-[11px] font-bold">{coin.toUpperCase()}</span>
-                                  <span className="text-[10px] opacity-70">{m.label}</span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
-                      ) : (
-                        <CryptoPaymentPanel
-                          payment={cryptoPayment}
-                          apiBase={apiBase}
-                          onConfirmed={handleCryptoConfirmed}
-                          onExpired={() => { setCryptoPayment(null); setSelectedCoin(null); setError("Payment expired. Please start a new payment."); }}
-                        />
-                      )}
-                    </div>
-                  )}
-
-                  {/* ── PayPal flow ── */}
-                  {paymentMode === 'paypal' && ppEnabled && paypalConfig && (
+                  {/* ── PayPal (always visible when enabled) ── */}
+                  {ppEnabled && paypalConfig && (
                     <div className="rounded-xl overflow-hidden">
                       <PayPalScriptProvider options={{ clientId: paypalConfig.clientId!, vault: true, intent: "subscription" }}>
                         <PayPalButtons
@@ -633,7 +558,70 @@ export default function Subscription() {
                     </div>
                   )}
 
-                  {/* If no payment methods configured */}
+                  {/* ── Crypto section ── */}
+                  {cryptoEnabled && (
+                    <div className="space-y-3">
+                      {/* Divider */}
+                      {ppEnabled && (
+                        <div className="flex items-center gap-3">
+                          <div className="flex-1 h-px bg-white/10" />
+                          <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">or pay with crypto</span>
+                          <div className="flex-1 h-px bg-white/10" />
+                        </div>
+                      )}
+
+                      {/* Individual coin buttons */}
+                      <div className="grid grid-cols-3 gap-2">
+                        {cryptoCoins.map(coin => {
+                          const m = COIN_META[coin];
+                          const isActive = selectedCoin === coin && cryptoPayment;
+                          const isLoading = creatingPay && selectedCoin === coin;
+                          return (
+                            <button
+                              key={coin}
+                              onClick={() => {
+                                if (isActive) {
+                                  setCryptoPayment(null);
+                                  setSelectedCoin(null);
+                                } else {
+                                  handleCreateCryptoPayment(coin);
+                                }
+                                setError(null);
+                              }}
+                              disabled={creatingPay && selectedCoin !== coin}
+                              className={`flex flex-col items-center gap-1.5 py-3 rounded-xl border font-semibold transition-all text-sm
+                                ${isActive
+                                  ? `${m.bg} ${m.color} ring-2 ring-offset-1 ring-offset-card`
+                                  : `${m.bg} ${m.color} hover:opacity-90`}
+                                disabled:opacity-40 disabled:cursor-not-allowed`}
+                            >
+                              {isLoading
+                                ? <Loader2 className="w-5 h-5 animate-spin" />
+                                : <span className="text-xl">{m.icon}</span>}
+                              <span className="text-[11px] font-bold">{coin.toUpperCase()}</span>
+                              <span className="text-[10px] opacity-70">{m.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Payment panel for selected coin */}
+                      {cryptoPayment && (
+                        <CryptoPaymentPanel
+                          payment={cryptoPayment}
+                          apiBase={apiBase}
+                          onConfirmed={handleCryptoConfirmed}
+                          onExpired={() => {
+                            setCryptoPayment(null);
+                            setSelectedCoin(null);
+                            setError("Payment expired. Please start a new payment.");
+                          }}
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {/* Nothing configured */}
                   {!cryptoEnabled && !ppEnabled && (
                     <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-center">
                       <p className="text-xs text-muted-foreground">Payment methods not yet configured.</p>
