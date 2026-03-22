@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Ticket, SquareStack, FileText, UserCircle2, Menu, CreditCard } from "lucide-react";
+import { LayoutDashboard, Ticket, SquareStack, FileText, UserCircle2, Menu, CreditCard, ChevronRight } from "lucide-react";
 import { useGetMe } from "@workspace/api-client-react";
 import { useState } from "react";
 
@@ -54,13 +54,14 @@ function SidebarContent({ guildId, guildName, guildIcon }: AppSidebarProps) {
           return (
             <Link key={item.title} href={item.url}>
               <div className={`
-                flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-150 text-sm font-medium
+                flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-150 text-sm font-medium border
                 ${isActive
-                  ? "bg-primary text-white shadow-lg shadow-primary/25"
-                  : "text-muted-foreground hover:bg-white/5 hover:text-white"}
+                  ? "bg-primary/15 text-primary border-primary/20"
+                  : "text-muted-foreground hover:bg-white/5 hover:text-white border-transparent"}
               `}>
                 <item.icon className="h-[18px] w-[18px] shrink-0" />
                 <span>{item.title}</span>
+                {isActive && <ChevronRight className="w-3.5 h-3.5 ml-auto opacity-60" />}
               </div>
             </Link>
           );
