@@ -2,6 +2,7 @@ import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { startBot } from "./lib/discord-bot.js";
 import { startCryptoPoller } from "./cryptoPoller.js";
+import { runMigrations } from "./migrate.js";
 
 const rawPort = process.env["PORT"];
 
@@ -49,6 +50,8 @@ async function initStripe() {
 }
 
 async function main() {
+  await runMigrations();
+
   startBot().catch((err) => {
     logger.error({ err }, "Failed to start Discord bot");
   });
