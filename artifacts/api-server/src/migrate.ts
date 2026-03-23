@@ -137,6 +137,15 @@ export async function runMigrations(): Promise<void> {
         value TEXT NOT NULL,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+
+      CREATE TABLE IF NOT EXISTS site_visits (
+        date DATE PRIMARY KEY,
+        count INTEGER NOT NULL DEFAULT 0
+      );
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS blacklisted BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS blacklist_reason TEXT;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS blacklist_expires_at TIMESTAMPTZ;
     `);
     logger.info("Database migrations complete");
   } catch (err) {
