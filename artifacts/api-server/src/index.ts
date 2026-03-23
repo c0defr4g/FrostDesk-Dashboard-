@@ -1,8 +1,6 @@
 import app from "./app.js";
 import { logger } from "./lib/logger.js";
 import { startBot } from "./lib/discord-bot.js";
-import { runMigrations } from "stripe-replit-sync";
-import { getStripeSync } from "./stripeClient.js";
 import { startCryptoPoller } from "./cryptoPoller.js";
 
 const rawPort = process.env["PORT"];
@@ -17,17 +15,25 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+const isReplit = Boolean(process.env.REPLIT_CONNECTORS_HOSTNAME || process.env.REPL_ID);
+
 async function initStripe() {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     logger.warn("DATABASE_URL not set — skipping Stripe init");
     return;
   }
+  if (!isReplit) {
+    logger.info("Not running on Replit — skipping Stripe/webhook init");
+    return;
+  }
   try {
     logger.info("Initializing Stripe schema...");
+    const { runMigrations } = await import("stripe-replit-sync");
     await runMigrations({ databaseUrl, schema: "stripe" });
     logger.info("Stripe schema ready");
 
+    const { getStripeSync } = await import("./stripeClient.js");
     const stripeSync = await getStripeSync();
 
     const webhookBaseUrl = `https://${process.env.REPLIT_DOMAINS?.split(",")[0]}`;
