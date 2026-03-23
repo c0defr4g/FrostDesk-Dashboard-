@@ -11,11 +11,18 @@ const router = Router();
 const DISCORD_API = "https://discord.com/api/v10";
 const SCOPES = "identify guilds";
 
-function getRedirectUri(req: Request) {
+function getRedirectUri(_req: Request) {
+  if (process.env.DISCORD_REDIRECT_URI) {
+    return process.env.DISCORD_REDIRECT_URI;
+  }
   const domain = process.env.REPLIT_DEV_DOMAIN
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : `https://${(process.env.REPLIT_DOMAINS ?? "").split(",")[0]}`;
   return `${domain}/api/auth/callback`;
+}
+
+function getFrontendUrl() {
+  return (process.env.FRONTEND_URL ?? "").replace(/\/+$/, "");
 }
 
 router.get("/discord", (req: Request, res: Response) => {
@@ -32,7 +39,7 @@ router.get("/callback", async (req: Request, res: Response) => {
   const { code, error } = req.query as { code?: string; error?: string };
 
   if (error || !code) {
-    return res.redirect("/?error=oauth_denied");
+    return res.redirect(`${getFrontendUrl()}/?error=oauth_denied`);
   }
 
   try {
@@ -74,10 +81,10 @@ router.get("/callback", async (req: Request, res: Response) => {
     req.session!.guilds = guilds;
     req.session!.accessToken = access_token;
 
-    res.redirect("/servers");
+    res.redirect(`${getFrontendUrl()}/servers`);
   } catch (err) {
     req.log?.error({ err }, "OAuth callback error");
-    res.redirect("/?error=oauth_failed");
+    res.redirect(`${getFrontendUrl()}/?error=oauth_failed`);
   }
 });
 

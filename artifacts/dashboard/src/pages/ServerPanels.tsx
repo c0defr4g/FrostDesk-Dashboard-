@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Plus, Trash2, Send, LayoutTemplate, Pencil, X, GripVertical, Image as ImageIcon, Settings2, ScrollText, Hash, Check, ChevronDown, ShieldCheck, Sliders } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/\$/, "");
 
 /* ── Button config type ─────────────────────────────────────────────────────  */
 interface PanelButton {

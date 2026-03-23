@@ -4,7 +4,7 @@ import { useGetMe } from "@workspace/api-client-react";
 import { LogOut, ExternalLink, User, Server, CreditCard, Crown, Zap } from "lucide-react";
 import { useState } from "react";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/\$/, "");
 
 function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";

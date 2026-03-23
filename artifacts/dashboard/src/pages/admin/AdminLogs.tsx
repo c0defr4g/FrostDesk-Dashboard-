@@ -18,7 +18,7 @@ const STATUS_STYLES: Record<string, string> = {
 const COIN_ICONS: Record<string, string> = { btc: "₿", ltc: "Ł", usdt: "₮", manual: "★" };
 
 function AdminLogsPage() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   const [data,    setData]    = useState<LogsResp | null>(null);
   const [loading, setLoading] = useState(true);
   const [page,    setPage]    = useState(1);

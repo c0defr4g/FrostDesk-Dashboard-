@@ -14,7 +14,7 @@ function cellVal(v: any): string {
 }
 
 function AdminDBPage() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   const [tables,    setTables]    = useState<TableInfo[]>([]);
   const [selected,  setSelected]  = useState<string | null>(null);
   const [tableData, setTableData] = useState<TableData | null>(null);

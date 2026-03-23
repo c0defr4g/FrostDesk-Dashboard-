@@ -4,7 +4,7 @@ import { Shield, Eye, EyeOff, Loader2, AlertTriangle, Lock } from "lucide-react"
 
 export default function AdminLogin() {
   const [, navigate] = useLocation();
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
   const [email,    setEmail]    = useState("");
   const [password, setPassword] = useState("");

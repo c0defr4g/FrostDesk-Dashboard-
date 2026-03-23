@@ -244,7 +244,7 @@ function CryptoPaymentPanel({
 export default function Subscription() {
   const { guildId } = useParams<{ guildId: string }>();
   const [, navigate]  = useLocation();
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
   const [status,        setStatus]        = useState<SubStatus | null>(null);
   const [paypalConfig,  setPaypalConfig]  = useState<PayPalConfig | null>(null);

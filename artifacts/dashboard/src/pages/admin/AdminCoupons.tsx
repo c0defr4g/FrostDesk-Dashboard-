@@ -17,7 +17,7 @@ interface Coupon {
 }
 
 function AdminCouponsPage() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   const [coupons,  setCoupons]  = useState<Coupon[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [acting,   setActing]   = useState<string | null>(null);

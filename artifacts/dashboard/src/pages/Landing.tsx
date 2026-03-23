@@ -7,7 +7,7 @@ import {
   ChevronRight, Check,
 } from "lucide-react";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/\$/, "");
 
 const DiscordIcon = () => (
   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">

@@ -5,7 +5,7 @@ import { ArrowLeft, Calendar, Shield, Hash, User, Clock } from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/\$/, "");
 
 function useApiData<T>(url: string) {
   const [data, setData]       = useState<T | null>(null);

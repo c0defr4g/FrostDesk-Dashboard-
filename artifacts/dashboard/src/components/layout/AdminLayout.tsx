@@ -22,7 +22,7 @@ interface Props {
 export function AdminLayout({ children, adminEmail }: Props) {
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
   // Close sidebar on route change (mobile)
   useEffect(() => { setSidebarOpen(false); }, [location]);
@@ -146,7 +146,7 @@ export function AdminLayout({ children, adminEmail }: Props) {
 export function withAdminAuth<P extends object>(Page: React.ComponentType<P>) {
   return function AdminAuthWrapper(props: P) {
     const [, navigate] = useLocation();
-    const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+    const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
     const [checking, setChecking] = useState(true);
     const [email, setEmail]       = useState<string | null>(null);
 

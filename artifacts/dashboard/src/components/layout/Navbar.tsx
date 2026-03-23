@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { LogOut, User as UserIcon, Server } from "lucide-react";
 import { useGetMe, useLogout } from "@workspace/api-client-react";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/\$/, "");
 
 export function Navbar() {
   const { data: user } = useGetMe({ query: { retry: false } });

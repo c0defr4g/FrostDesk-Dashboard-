@@ -54,7 +54,7 @@ function DurationPicker({ value, onChange }: { value: string; onChange: (v: stri
 }
 
 function AdminUsersPage() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   const [data,      setData]      = useState<UsersResp | null>(null);
   const [loading,   setLoading]   = useState(true);
   const [search,    setSearch]    = useState("");

@@ -82,7 +82,7 @@ function Router() {
 }
 
 function App() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   useEffect(() => {
     // Track one visit per session
     const key = "frostpanel_visited";

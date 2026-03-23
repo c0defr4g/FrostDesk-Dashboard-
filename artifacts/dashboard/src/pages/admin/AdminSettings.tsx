@@ -71,7 +71,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function AdminSettingsPage() {
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [editable, setEditable] = useState<Editable>({
     CRYPTO_BTC_ADDRESS: '', CRYPTO_LTC_ADDRESS: '', CRYPTO_USDT_ADDRESS: '',

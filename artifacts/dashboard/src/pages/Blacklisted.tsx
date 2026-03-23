@@ -8,7 +8,7 @@ interface BanInfo {
 
 export function BlacklistedPage({ reason, expiresAt }: BanInfo) {
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
-  const apiBase = (import.meta.env.BASE_URL ?? "/").replace(/\/$/, "");
+  const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
   useEffect(() => {
     if (!expiresAt) return;
@@ -33,7 +33,7 @@ export function BlacklistedPage({ reason, expiresAt }: BanInfo) {
 
   const logout = async () => {
     await fetch(`${apiBase}/api/auth/logout`, { method: "POST", credentials: "include" });
-    window.location.href = (import.meta.env.BASE_URL ?? "/");
+    window.location.href = "/";
   };
 
   return (
