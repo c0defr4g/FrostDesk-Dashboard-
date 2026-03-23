@@ -42,16 +42,21 @@ async function initStripe() {
   }
 }
 
-// Start Discord bot
-startBot().catch((err) => {
-  logger.error({ err }, "Failed to start Discord bot");
+async function main() {
+  startBot().catch((err) => {
+    logger.error({ err }, "Failed to start Discord bot");
+  });
+
+  await initStripe();
+
+  app.listen(port, () => {
+    logger.info({ port }, "FrostDesk API server listening");
+  });
+
+  startCryptoPoller(60_000);
+}
+
+main().catch((err) => {
+  logger.error({ err }, "Failed to start server");
+  process.exit(1);
 });
-
-await initStripe();
-
-app.listen(port, () => {
-  logger.info({ port }, "FrostDesk API server listening");
-});
-
-// Start background crypto payment poller
-startCryptoPoller(60_000);
